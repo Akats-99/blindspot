@@ -1,0 +1,85 @@
+:root{
+  --bg:#0a0f1c; --panel:#111a2e; --panel2:#0d1527; --line:#1f2d4a; --text:#e5ecf8; --dim:#8da0c0;
+  --blue:#38bdf8; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; --orange:#fb923c;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+button,select,input{font:inherit;color:inherit}
+.dim{color:var(--dim)}
+.topbar{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center;
+  padding:12px 20px;border-bottom:1px solid var(--line);background:linear-gradient(#0e1730,#0a1122)}
+.brand h1{margin:0;font-size:20px;letter-spacing:.2px}
+.brand p{margin:2px 0 0;font-size:12px;color:var(--dim)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.controls label{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12px}
+.controls select,.controls input{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;color:var(--text)}
+.controls input{width:70px}
+.btn{border:0;border-radius:8px;padding:8px 14px;background:#1b2745;cursor:pointer;font-weight:600;color:var(--text)}
+.btn:hover{filter:brightness(1.15)}
+.btn.blue{background:var(--blue);color:#04131f}
+.btn.green{background:var(--green);color:#04180b}
+.btn.green.running{background:var(--red);color:#fff}
+.btn.orange{background:var(--orange);color:#1c0c00}
+.btn.ghost{background:#1b2745;display:inline-block}
+.notice{margin:10px 20px 0;padding:8px 12px;border:1px solid #7c5a10;background:#2a2108;color:#fcd34d;border-radius:8px;font-size:13px}
+.grid{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;padding:16px 20px}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.cp-top{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px}
+.seg{display:flex;gap:6px}
+.chip{background:#1b2745;border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;font-weight:600;font-size:12px}
+.chip.on{background:#3b2a05;border-color:var(--amber);color:#fcd34d;animation:blink 0.8s steps(2,start) infinite}
+@keyframes blink{50%{opacity:.35}}
+.cp-speed{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+.speed{font-size:44px;font-weight:700;line-height:1}
+.speed small{font-size:13px;color:var(--dim);margin-left:4px;font-weight:500}
+.gear{display:flex;gap:10px;font-weight:700;color:#4a5a7a;letter-spacing:2px;margin-top:2px}
+.gear .on{color:var(--blue)}
+.rsuinfo{text-align:right;font-size:12px}
+#rsuLine{color:var(--green);font-weight:700;font-size:14px}
+canvas#cockpit{display:block;width:100%;border-radius:10px;background:#0a1020;border:1px solid var(--line)}
+.dirbar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.dirbtn{background:#18233f;border:1px solid var(--line);border-radius:8px;padding:8px 2px;cursor:pointer;font-weight:700;font-size:12px}
+.dirbtn.sel{outline:2px solid var(--blue)}
+.dirbtn.warn{background:#4a3306;border-color:var(--amber)}
+.dirbtn.danger{background:#5b1414;border-color:var(--red);animation:flash .5s steps(2,start) infinite}
+.dirbtn.live::after{content:" ●";color:var(--blue)}
+@keyframes flash{50%{background:#2a0a0a}}
+.alertbar{margin-top:10px;padding:10px 12px;border-radius:10px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);background:#0d1830}
+.alertbar b{font-size:15px}
+.alertbar.warn{background:#3a2a06;border-color:var(--amber)}
+.alertbar.warn b{color:#fcd34d}
+.alertbar.danger{background:#4a1010;border-color:var(--red);animation:flash 0.6s steps(2,start) infinite}
+.alertbar.danger b{color:#fca5a5}
+.alertbar.safe b{color:var(--green)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.tab{background:#17213b;border:1px solid transparent;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;color:#c7d3ea}
+.tab.on{background:var(--blue);color:#04131f}
+.episode{margin-left:auto;color:var(--dim);font-size:12px}
+.camctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.camctl .inl{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim)}
+.camctl select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.camrow{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px}
+@media (max-width:1250px){.camrow{grid-template-columns:1fr}}
+.cambox{position:relative;background:#05080f;border:1px solid var(--line);border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+.cambox video,.cambox img,.cambox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:none}
+.cambox canvas{display:block}
+.tabview .cambox canvas{background:transparent;border:0;margin:0;border-radius:0}
+.placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--dim)}
+.placeholder>div{max-width:360px}
+.campanel{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;min-height:200px}
+.campanel h3{margin:0 0 8px;font-size:17px}
+.campanel .row{margin:3px 0}
+.campanel hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.lv-safe{color:var(--green)}.lv-warn{color:var(--amber)}.lv-danger{color:var(--red)}
+.tabview canvas{width:100%;display:block;background:#0a1020;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.dag-head{margin:4px 0 6px}
+.rsutable table{width:100%;border-collapse:collapse;font-size:12px}
+.rsutable th,.rsutable td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}
+.rsutable th{color:var(--dim);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.kpi span{display:block;font-size:12px;color:var(--dim)}
+.kpi b{font-size:24px}
+.kpi b.good{color:var(--green)}.kpi b.bad{color:var(--red)}.kpi b.blue{color:var(--blue)}

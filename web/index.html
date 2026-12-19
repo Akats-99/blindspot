@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind-Spot Cockpit</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>Blind-Spot Cockpit</h1>
+    <p id="subtitle">Edge–Cloud Offloading • Camera YOLO • Hybrid S4 (&lt; 3.0s)</p>
+  </div>
+  <div class="controls">
+    <label>Thuật toán
+      <select id="algo">
+        <option value="dqn">Đề xuất (Double Dueling DQN)</option>
+        <option value="ect">Tham lam ECT</option>
+        <option value="nearest_busy">Gần nhất, bận thì chuyển</option>
+        <option value="nearest">Luôn gần nhất</option>
+        <option value="random">Ngẫu nhiên</option>
+      </select>
+    </label>
+    <label>Xe <input id="nveh" type="number" value="25" min="2" max="80"></label>
+    <label>km/h <input id="speed" type="number" value="50" min="0" max="120" step="5"></label>
+    <label>RSU(m) <input id="rsu" type="number" value="300" min="150" max="600" step="50"></label>
+    <label>Theo dõi <select id="follow"></select></label>
+    <button id="btnReset" class="btn">Reset</button>
+    <button id="btnStep" class="btn blue">Step</button>
+    <button id="btnAuto" class="btn green">Chạy Auto</button>
+  </div>
+</header>
+
+<div id="notice" class="notice" hidden></div>
+
+<main class="grid">
+  <!-- ===================== Buồng lái ===================== -->
+  <section class="panel cockpit">
+    <div class="cp-top">
+      <div class="seg">
+        <button id="sigL" class="chip" title="Xi-nhan trái">◀ Trái</button>
+        <button id="sigR" class="chip" title="Xi-nhan phải">Phải ▶</button>
+      </div>
+      <button id="btnSound" class="chip">🔇 Âm báo: Tắt</button>
+    </div>
+    <div class="cp-speed">
+      <div>
+        <div class="speed"><span id="speedNum">50</span><small>km/h</small></div>
+        <div class="gear"><span>P</span><span>R</span><span>N</span><span class="on">D</span></div>
+      </div>
+      <div class="rsuinfo">
+        <div id="rsuLine">RSU S0 • 0.000s</div>
+        <div id="riskLine" class="dim">TTC ∞ | AI Risk 0%</div>
+      </div>
+    </div>
+    <canvas id="cockpit" width="340" height="470"></canvas>
+    <div class="dirbar">
+      <button class="dirbtn" data-dir="front">▲ TRƯỚC</button>
+      <button class="dirbtn" data-dir="left">◀ TRÁI</button>
+      <button class="dirbtn" data-dir="right">PHẢI ▶</button>
+      <button class="dirbtn" data-dir="rear">▼ SAU</button>
+    </div>
+    <div id="alertBar" class="alertbar safe">
+      <b id="alertTitle">AN TOÀN</b><span id="alertSub" class="dim">Không có cảnh báo</span>
+    </div>
+  </section>
+
+  <!-- ===================== Bên phải ===================== -->
+  <section class="panel right">
+    <div class="tabs">
+      <button class="tab on" data-tab="cam">📷 Camera Thực Tế (S2 + S4)</button>
+      <button class="tab" data-tab="map">🗺 Bản đồ Edge–Cloud (RSU)</button>
+      <button class="tab" data-tab="dag">⚡ Luồng DAG &amp; Độ trễ</button>
+      <span id="episode" class="episode">Episode: 0</span>
+    </div>
+
+    <!-- Tab camera -->
+    <div id="tab-cam" class="tabview">
+      <div class="camctl">
+        <button id="btnCam" class="btn orange">Bật Camera</button>
+        <label class="btn ghost">Tải ảnh đường phố / đầu xe
+          <input id="fileImg" type="file" accept="image/*" hidden>
+        </label>
+        <label class="inl">imgsz
+          <select id="imgsz"><option>320</option><option>416</option><option>640</option></select>
+        </label>
+        <label class="inl">conf
+          <select id="conf"><option>0.15</option><option selected>0.25</option><option>0.4</option></select>
+        </label>
+        <span id="camInfo" class="dim">Camera đang tắt</span>
+      </div>
+      <div class="camrow">
+        <div id="camBox" class="cambox">
+          <video id="video" playsinline muted></video>
+          <img id="still" alt="">
+          <canvas id="overlay"></canvas>
+          <div id="camPlaceholder" class="placeholder"><div>Bật camera hoặc tải ảnh để nhận diện bằng YOLO.<br>
+            Hướng camera = hướng đang chọn ở buồng lái (<b id="camDirName">TRƯỚC</b>).</div></div>
+        </div>
+        <div id="camPanel" class="campanel"></div>
+      </div>
+    </div>
+
+    <!-- Tab bản đồ -->
+    <div id="tab-map" class="tabview" hidden>
+      <canvas id="mapCanvas" width="1000" height="330"></canvas>
+      <div id="rsuTable" class="rsutable"></div>
+    </div>
+
+    <!-- Tab DAG -->
+    <div id="tab-dag" class="tabview" hidden>
+      <div class="dag-head"><b id="dagTitle">DAG khung hình camera TRƯỚC</b>
+        <span class="dim">(chọn hướng ở thanh dưới buồng lái)</span></div>
+      <canvas id="dagCanvas" width="1000" height="275"></canvas>
+      <div class="dag-head"><b>Độ trễ E2E của xe đang theo dõi</b>
+        <span class="dim">đường đỏ nét đứt = hạn chót</span></div>
+      <canvas id="histCanvas" width="1000" height="190"></canvas>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>Độ trễ TB (E2E)</span><b id="kLat">0.000 s</b></div>
+      <div class="kpi"><span id="kOkLbl">Đạt an toàn (&lt; 3.0s)</span><b id="kOk" class="good">100.0%</b></div>
+      <div class="kpi"><span>Handover</span><b id="kHo">0</b></div>
+      <div class="kpi"><span>Early-Exit (S1)</span><b id="kEe" class="blue">0.0%</b></div>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

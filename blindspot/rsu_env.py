@@ -1,0 +1,350 @@
+"""Môi trường Edge–Cloud với các RSU (trạm biên ven đường) và xe di chuyển (xử lý rời rạc theo thời gian).
+
+Mỗi khung hình camera là một DAG:
+    S1 (trên xe, early-exit) --> [ S2 YOLO  ||  S3 radar ] --> S4 (rủi ro lai TTC+MLP) --> cảnh báo
+- S1 thấy không có đối tượng trong phạm vi cảnh báo  => thoát sớm, KHÔNG gửi lên RSU.
+- S2, S3 được chính sách (DQN / heuristic) gán cho RSU; S4 chạy cùng RSU với S2.
+- Mỗi RSU có `cores` lõi, hàng đợi FIFO và cache service (LRU). Thiếu service trong cache => phải nạp (chậm).
+- Xe chạy dọc đường; đổi RSU gần nhất => handover (cộng độ trễ tái kết nối).
+
+Lập lịch theo kiểu giải tích (tính thời điểm bắt đầu/kết thúc ngay lúc gán), nhanh và đủ cho mô phỏng.
+Giả định: cache cập nhật ngay lúc gán (hơi lạc quan khi nhiều task đến cùng lúc).
+Các tham số mạng/server là GIẢ ĐỊNH, không đo từ mạng thật.
+"""
+import math
+import random
+from collections import OrderedDict, deque
+from dataclasses import dataclass, field
+
+import numpy as np
+
+SERVICES = ("yolo", "radar")      # service nặng cần cache trên RSU; S4 (MLP nhỏ) luôn sẵn sàng
+TASK_SERVICE = {"S2": "yolo", "S3": "radar", "S4": "risk"}
+K_CAND = 5                  # số RSU ứng viên (gần nhất) mà chính sách được chọn
+N_FEAT = 7                  # số đặc trưng cho mỗi ứng viên
+STATE_DIM = K_CAND * N_FEAT + 2
+
+
+@dataclass
+class EnvParams:
+    n_vehicles: int = 25
+    speed_kmh: float = 50.0
+    rsu_spacing: float = 300.0
+    cores: int = 2
+    cache_cap: int = 2                 # 2 = cache đủ (yolo+radar); 1 = chỉ cache được một service
+    deadline: float = 3.0
+    yolo_ms: float = 90.0
+    radar_ms: float = 25.0
+    risk_ms: float = 8.0
+    s1_ms: float = 4.0
+    fusion_ms: float = 2.0
+    frame_kb: float = 120.0
+    small_kb: float = 4.0
+    uplink_mbps: float = 20.0
+    access_ms: float = 8.0
+    hop_ms: float = 6.0
+    handover_ms: float = 30.0
+    offload_hz: float = 2.0
+    hotspot: float = 0.6
+    early_exit_p: float = 0.3      # xác suất khung của xe nền thoát sớm
+    busy_queue: int = 3
+    timeout_s: float = 5.0         # RSU quá tải: chờ lâu hơn mức này thì yêu cầu bị bỏ (xe tự hết hạn)
+    dt: float = 0.1
+    load_ms: dict = field(default_factory=lambda: {"yolo": 1500.0, "radar": 200.0})
+
+
+class RSU:
+    def __init__(self, idx, x, p: EnvParams, speed, cache):
+        self.idx, self.x, self.p, self.speed = idx, x, p, speed
+        self.core_free = [0.0] * p.cores
+        self.jobs = []                                   # (bắt đầu, kết thúc)
+        self.cache = OrderedDict((s, True) for s in cache)
+        self.served = 0
+        self.misses = 0
+
+    @property
+    def name(self):
+        return f"S{self.idx}"
+
+    def prune(self, now):
+        self.jobs = [j for j in self.jobs if j[1] > now]
+
+    def queue_len(self, now):
+        return sum(1 for s, _ in self.jobs if s > now)
+
+    def busy(self, now):
+        return sum(1 for s, f in self.jobs if s <= now < f)
+
+    def wait_s(self, now):
+        return max(0.0, min(self.core_free) - now)
+
+    def exec_s(self, service, override=None):
+        if override is not None:
+            return override
+        base = {"yolo": self.p.yolo_ms, "radar": self.p.radar_ms, "risk": self.p.risk_ms}[service]
+        return base / 1000.0 / self.speed
+
+    def has(self, service):
+        return service == "risk" or service in self.cache
+
+    def schedule(self, arrive, service, exec_override=None):
+        """Trả về (bắt đầu_chạy, kết_thúc, thời_gian_nạp_s, hàng_chờ_s, thời_gian_chạy_s)."""
+        i = min(range(len(self.core_free)), key=self.core_free.__getitem__)
+        start = max(arrive, self.core_free[i])
+        wait = start - arrive
+        load = 0.0
+        if service == "risk":
+            pass                                      # MLP nhỏ, không cần nạp/cache
+        elif service not in self.cache:
+            load = self.p.load_ms[service] / 1000.0
+            self.misses += 1
+            self.cache[service] = True
+            while len(self.cache) > self.p.cache_cap:
+                self.cache.popitem(last=False)
+        else:
+            self.cache.move_to_end(service)
+        ex = self.exec_s(service, exec_override)
+        finish = start + load + ex
+        self.core_free[i] = finish
+        self.jobs.append((start, finish))
+        self.served += 1
+        return start, finish, load, wait, ex
+
+
+class Vehicle:
+    def __init__(self, vid, x, speed, phase=0.0):
+        self.id, self.x, self.speed = vid, x, speed
+        self.nearest = -1
+        self.pending_ho = False
+        self.next_req = phase
+        self.last_rsu = -1
+
+
+# ------------------------------ Chính sách heuristic ------------------------------
+class Policy:
+    name = "base"
+
+    def select(self, env, veh, task, cands, t):      # cands: list[(RSU, hops)]
+        raise NotImplementedError
+
+    def feedback(self, env, reward):
+        pass
+
+
+class NearestPolicy(Policy):
+    name = "nearest"
+
+    def select(self, env, veh, task, cands, t):
+        return 0
+
+
+class NearestBusyPolicy(Policy):
+    name = "nearest_busy"
+
+    def select(self, env, veh, task, cands, t):
+        for i, (r, _) in enumerate(cands):
+            if r.queue_len(t) < env.p.busy_queue:
+                return i
+        return min(range(len(cands)), key=lambda i: cands[i][0].queue_len(t) + cands[i][0].busy(t))
+
+
+class ECTPolicy(Policy):
+    name = "ect"
+
+    def select(self, env, veh, task, cands, t):
+        svc = TASK_SERVICE[task]
+
+        def est(i):
+            r, h = cands[i]
+            miss = 0.0 if r.has(svc) else env.p.load_ms[svc] / 1000.0
+            return h * env.p.hop_ms / 1000.0 + miss + r.wait_s(t) + r.exec_s(svc)
+        return min(range(len(cands)), key=est)
+
+
+class RandomPolicy(Policy):
+    name = "random"
+
+    def __init__(self, seed=0):
+        self.rng = random.Random(seed)
+
+    def select(self, env, veh, task, cands, t):
+        return self.rng.randrange(len(cands))
+
+
+HEURISTICS = {"nearest": NearestPolicy, "nearest_busy": NearestBusyPolicy,
+              "ect": ECTPolicy, "random": RandomPolicy}
+
+
+# ----------------------------------- Môi trường -----------------------------------
+class RSUEnv:
+    def __init__(self, p: EnvParams = None, seed=1, policy: Policy = None, external_ids=()):
+        self.p = p or EnvParams()
+        self.rng = random.Random(seed)
+        self.policy = policy or ECTPolicy()
+        self.external_ids = set(external_ids)      # xe có khung hình do bên ngoài (buồng lái) điều khiển
+        n = max(4, min(12, int(3000 // self.p.rsu_spacing)))
+        self.n_rsu = n
+        self.L = n * self.p.rsu_spacing
+        self.K = min(K_CAND, n)
+        self.rsus = []
+        for i in range(n):
+            cache = self.rng.sample(SERVICES, k=min(self.p.cache_cap, len(SERVICES)))
+            self.rsus.append(RSU(i, (i + 0.5) * self.p.rsu_spacing, self.p, self.rng.uniform(0.8, 1.4), cache))
+        v0 = self.p.speed_kmh / 3.6
+        hot_x = self.L * 0.4
+        self.vehicles = []
+        for vid in range(self.p.n_vehicles):
+            hot = vid == 0 or self.rng.random() < self.p.hotspot
+            x = (self.rng.gauss(hot_x, 70) if hot else self.rng.uniform(0, self.L)) % self.L
+            sp = v0 if vid == 0 else v0 * self.rng.uniform(0.92, 1.08)
+            v = Vehicle(vid, x, sp, self.rng.random() * 0.5)
+            v.nearest = self._nearest(x)
+            self.vehicles.append(v)
+        self.now = 0.0
+        self.handovers = 0
+        self.frames = 0
+        self.recent = deque(maxlen=600)          # (e2e, ok, early)
+        self.history = deque(maxlen=200)         # (t, e2e, vid, dir, early)
+        self.links = deque(maxlen=80)            # (t, vid, rsu_idx) để vẽ bản đồ
+        self.forwarded = 0
+        self.tasks = 0
+        self.dropped = 0
+
+    # ------------------------------------------------------------------
+    def _ring(self, a, b):
+        d = abs(a - b) % self.L
+        return min(d, self.L - d)
+
+    def _nearest(self, x):
+        return min(range(self.n_rsu), key=lambda i: self._ring(self.rsus[i].x, x))
+
+    def _hops(self, i, j):
+        d = abs(i - j)
+        return min(d, self.n_rsu - d)
+
+    def candidates(self, veh):
+        order = sorted(self.rsus, key=lambda r: self._ring(r.x, veh.x))[: self.K]
+        near = order[0].idx
+        return [(r, self._hops(r.idx, near)) for r in order]
+
+    def features(self, veh, task, cands, t):
+        svc = TASK_SERVICE[task]
+        f = np.zeros(STATE_DIM, np.float32)
+        mask = np.zeros(K_CAND, np.float32)
+        for k, (r, h) in enumerate(cands):
+            b = k * N_FEAT
+            f[b:b + N_FEAT] = (k / (K_CAND - 1), h * self.p.hop_ms / 100.0, r.queue_len(t) / 6.0,
+                               r.busy(t) / max(1, self.p.cores), 1.0 if r.has(svc) else 0.0,
+                               r.speed - 1.0, min(r.wait_s(t), 3.0) / 1.0)
+            mask[k] = 1.0
+        f[-2] = 1.0 if task == "S2" else 0.0
+        f[-1] = 1.0 if task == "S3" else 0.0
+        return f, mask
+
+    # ------------------------------------------------------------------
+    def step(self):
+        p = self.p
+        self.now += p.dt
+        for v in self.vehicles:
+            v.x = (v.x + v.speed * p.dt) % self.L
+            nn_ = self._nearest(v.x)
+            if nn_ != v.nearest:
+                v.nearest = nn_
+                v.pending_ho = True
+                self.handovers += 1
+        for r in self.rsus:
+            r.prune(self.now)
+        for v in self.vehicles:
+            if v.id in self.external_ids:
+                continue
+            while self.now >= v.next_req:
+                v.next_req += 1.0 / p.offload_hz
+                self.process_frame(v, None, self.rng.random() > p.early_exit_p)
+
+    def _offload(self, veh, task, t_send, size_kb, near_cands, exec_override=None):
+        p = self.p
+        cands = near_cands
+        idx = self.policy.select(self, veh, task, cands, t_send)
+        idx = max(0, min(idx, len(cands) - 1))
+        rsu, hops = cands[idx]
+        svc = TASK_SERVICE[task]
+        up = (p.access_ms / 1000 + size_kb * 8 / 1000 / p.uplink_mbps + hops * p.hop_ms / 1000)
+        ho = 0.0
+        if veh.pending_ho and task == "S2":
+            ho = p.handover_ms / 1000
+            veh.pending_ho = False
+        arrive = t_send + up + ho
+        self.tasks += 1
+        if rsu.wait_s(arrive) > p.timeout_s:           # RSU quá tải: bỏ yêu cầu, xe hết hạn chờ
+            self.dropped += 1
+            lat = p.timeout_s
+            self.policy.feedback(self, -min(lat, 5.0) - 1.0)
+            self.links.append((self.now, veh.id, rsu.idx))
+            return {"rsu": rsu.idx, "hops": hops, "net_ms": (up + ho) * 1000, "wait_ms": lat * 1000,
+                    "load_ms": 0.0, "exec_ms": 0.0, "finish": t_send + lat, "handover": ho > 0,
+                    "cached": rsu.has(svc), "dropped": True}
+        start, finish, load, wait, ex = rsu.schedule(arrive, svc, exec_override)
+        self.forwarded += 1 if hops > 0 else 0
+        lat = finish - t_send
+        reward = -min(lat, 5.0) - (1.0 if lat > p.deadline else 0.0)
+        self.policy.feedback(self, reward)
+        self.links.append((self.now, veh.id, rsu.idx))
+        return {"rsu": rsu.idx, "hops": hops, "net_ms": (up + ho) * 1000, "wait_ms": wait * 1000,
+                "load_ms": load * 1000, "exec_ms": ex * 1000, "finish": finish, "handover": ho > 0,
+                "cached": load == 0.0}
+
+    def process_frame(self, veh, direction, has_obj, exec_override=None):
+        """Xử lý một khung hình của xe `veh`. Trả về dict mô tả DAG và độ trễ."""
+        p, now = self.p, self.now
+        self.frames += 1
+        s1 = p.s1_ms / 1000
+        if not has_obj:
+            res = {"early": True, "e2e": s1, "s1_ms": p.s1_ms, "dir": direction, "vid": veh.id, "t": now}
+            self._record(res)
+            return res
+        t_send = now + s1
+        cands = self.candidates(veh)
+        r2 = self._offload(veh, "S2", t_send, p.frame_kb, cands,
+                           None if exec_override is None else exec_override.get("yolo"))
+        r3 = self._offload(veh, "S3", t_send, p.small_kb, cands,
+                           None if exec_override is None else exec_override.get("radar"))
+        rsu2 = self.rsus[r2["rsu"]]
+        hop23 = self._hops(r3["rsu"], r2["rsu"]) * p.hop_ms / 1000
+        arrive4 = max(r2["finish"], r3["finish"] + hop23)
+        st4, fin4, load4, wait4, ex4 = rsu2.schedule(
+            arrive4, "risk", None if exec_override is None else exec_override.get("risk"))
+        down = p.access_ms / 1000 + r2["hops"] * p.hop_ms / 1000
+        done = fin4 + down + p.fusion_ms / 1000
+        e2e = done - now
+        res = {"early": False, "dir": direction, "vid": veh.id, "t": now, "e2e": e2e,
+               "s1_ms": p.s1_ms, "s2": r2, "s3": r3,
+               "s4": {"rsu": rsu2.idx, "wait_ms": (st4 - arrive4) * 1000, "load_ms": load4 * 1000,
+                      "exec_ms": ex4 * 1000, "finish": fin4},
+               "down_ms": down * 1000, "fusion_ms": p.fusion_ms, "rsu": rsu2.idx,
+               "handover": r2["handover"]}
+        self._record(res)
+        return res
+
+    def _record(self, res):
+        ok = res["e2e"] <= self.p.deadline
+        self.recent.append((res["e2e"], ok, res["early"]))
+        self.history.append((self.now, res["e2e"], res["vid"], res["dir"], res["early"]))
+
+    # ------------------------------------------------------------------
+    def kpis(self):
+        if not self.recent:
+            return {"mean_e2e": 0.0, "ok_pct": 100.0, "early_pct": 0.0, "handovers": self.handovers,
+                    "frames": 0, "forwarded_pct": 0.0, "dropped_pct": 0.0}
+        lat = [r[0] for r in self.recent]
+        return {"mean_e2e": float(np.mean(lat)),
+                "ok_pct": 100.0 * sum(r[1] for r in self.recent) / len(self.recent),
+                "early_pct": 100.0 * sum(r[2] for r in self.recent) / len(self.recent),
+                "handovers": self.handovers, "frames": self.frames,
+                "forwarded_pct": 100.0 * self.forwarded / max(1, self.tasks),
+                "dropped_pct": 100.0 * self.dropped / max(1, self.tasks)}
+
+    def rsu_state(self):
+        return [{"idx": r.idx, "name": r.name, "x": r.x, "queue": r.queue_len(self.now),
+                 "busy": r.busy(self.now), "cores": self.p.cores, "cache": list(r.cache),
+                 "speed": round(r.speed, 2), "served": r.served, "misses": r.misses}
+                for r in self.rsus]

@@ -1,0 +1,33 @@
+# Môi trường ảo
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Trọng số YOLO tải tự động (sẽ tự tải lại khi chạy)
+yolov8*.pt
+yolo11*.pt
+runs/
+
+# Dữ liệu huấn luyện và video (nặng)
+dataset/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Kết quả sinh ra khi chạy
+outputs/
+server.log
+*.log
+
+# Editor / hệ điều hành
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

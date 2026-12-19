@@ -1,0 +1,10 @@
+# Cấu trúc thư mục:  dataset/images/{train,val}  dataset/labels/{train,val}
+# Nhãn YOLO: mỗi ảnh một file .txt, mỗi dòng "class x_center y_center width height" (chuẩn hoá 0..1)
+path: dataset
+train: images/train
+val: images/val
+names:
+  0: o to
+  1: xe may
+  2: xe dap
+  3: xe ba gac
