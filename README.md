@@ -1,16 +1,46 @@
 # Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN), logic 100% Python
 
-## Chạy giao diện Cockpit (khuyên dùng)
+## Cách chạy
+
+### 1. Chạy giao diện Cockpit (khuyên dùng)
+**Lần đầu cài đặt** (trong thư mục gốc dự án):
 ```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python server.py            # rồi mở http://127.0.0.1:8000
 ```
+
+**Những lần chạy sau:**
+```powershell
+.venv\Scripts\Activate.ps1
+python server.py
+```
+> **Lưu ý trên Windows PowerShell:** Nếu gặp lỗi không chạy được `Activate.ps1` (do Execution Policy), chạy một lần lệnh `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` hoặc chạy trực tiếp không cần kích hoạt venv: `.venv\Scripts\python.exe server.py`.
+
 Python lo toàn bộ logic (YOLO, DQN, RSU, rủi ro lai); thư mục `web/` chỉ là giao diện HTML/JS để vẽ và gọi API.
 
 **Cách dùng nhanh:** bấm *Chạy Auto* → quan sát buồng lái (4 camera, xi-nhan Trái/Phải làm đổi mức rủi ro điểm mù bên đó) →
 tab *Bản đồ Edge–Cloud* (RSU, hàng đợi, cache, handover) → tab *Luồng DAG & Độ trễ* (thời gian từng nút S1→S2‖S3→S4).
 Tab *Camera Thực Tế*: **Bật Camera** (webcam, nhận diện YOLO thật) hoặc **Tải ảnh**; chọn hướng bằng 4 nút dưới buồng lái.
 Đối tượng thật sẽ xuất hiện trong buồng lái và đi qua DAG mô phỏng RSU với thời gian YOLO đo thật.
+
+### 2. Chạy các công cụ khác (CLI & Streamlit)
+```powershell
+# Tạo video demo tổng hợp (nếu chưa có video thật)
+python make_demo_video.py --out outputs/demo.mp4
+
+# Chạy pipeline trên video hoặc webcam (0)
+python main_video.py --source outputs/demo.mp4 --out outputs/result.mp4
+python main_video.py --source 0 --show
+
+# Chạy mô phỏng SimPy so sánh các chính sách offloading
+python main_sim.py
+python main_sim.py --vehicles 40 --yolo-ms 150 --timings outputs/timings.json
+
+# Chạy giao diện Streamlit
+streamlit run app.py
+```
 
 ## Kiến trúc
 | Thành phần | Việc | File |
