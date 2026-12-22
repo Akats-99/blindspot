@@ -22,6 +22,18 @@
         <option value="random">Ngẫu nhiên</option>
       </select>
     </label>
+    <label>Tình huống <select id="scenario">
+        <option value="normal">Đang chạy bình thường</option>
+        <option value="ego_left">Xe mình dừng lề TRÁI</option>
+        <option value="ego_right">Xe mình dừng lề PHẢI</option>
+        <option value="parked_left">Xe khác đỗ lề TRÁI</option>
+        <option value="parked_right">Xe khác đỗ lề PHẢI</option>
+      </select></label>
+    <label>Cánh <select id="wingMode">
+        <option value="merged" selected>Ghép TRƯỚC+SAU</option>
+        <option value="gear">Theo số xe (D/R)</option>
+        <option value="camera">Theo camera</option>
+      </select></label>
     <label>Xe <input id="nveh" type="number" value="25" min="2" max="80"></label>
     <label>km/h <input id="speed" type="number" value="50" min="0" max="120" step="5"></label>
     <label>RSU(m) <input id="rsu" type="number" value="300" min="150" max="600" step="50"></label>
@@ -47,7 +59,7 @@
     <div class="cp-speed">
       <div>
         <div class="speed"><span id="speedNum">50</span><small>km/h</small></div>
-        <div class="gear"><span>P</span><span>R</span><span>N</span><span class="on">D</span></div>
+        <div class="gear" id="gear"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D" class="on">D</button></div>
       </div>
       <div class="rsuinfo">
         <div id="rsuLine">RSU S0 • 0.000s</div>
@@ -126,6 +138,10 @@
     </div>
   </section>
 </main>
-<script src="/static/app.js"></script>
+<script src="/static/core.js"></script>
+<script src="/static/cockpit.js"></script>
+<script src="/static/map_dag.js"></script>
+<script src="/static/camera.js"></script>
+<script src="/static/main.js"></script>
 </body>
 </html>

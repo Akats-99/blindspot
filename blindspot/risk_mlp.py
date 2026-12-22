@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config
+from . import config, zones
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 WEIGHTS = MODEL_DIR / "risk_mlp.npz"
@@ -37,29 +37,29 @@ def ttc_score(ttc):
     return float(min(1.0, max(0.0, 1.0 - ttc / config.TTC_HORIZON_S)))
 
 
-def in_blind_zone(x, y):
-    """Điểm mù bên hông: làn kề (1..4.5 m) và từ 10 m sau đến 4 m trước đầu xe."""
-    return 1.0 if (1.0 <= abs(x) <= 4.5 and -10.0 <= y <= 4.0) else 0.0
+def make_features(dist, closing, ttc, x, y, group, ego_speed, signal_toward, blind=None):
+    """Vector đặc trưng (13 chiều). Dùng cả lúc huấn luyện (vector hoá) lẫn lúc suy luận.
 
-
-def make_features(dist, closing, ttc, x, y, group, ego_speed, signal_toward):
-    """Vector đặc trưng (13 chiều). Dùng cả lúc huấn luyện (vector hoá) lẫn lúc suy luận."""
+    blind: cờ "vật nằm trong cánh cảnh báo" (0/1) theo dạng cánh đang dùng; None = dùng vùng ghép (merged).
+    """
     dist, closing, ttc, x, y, group = map(np.asarray, (dist, closing, ttc, x, y, group))
     ttc = np.where(np.isfinite(ttc), ttc, 10.0)
     oh = np.stack([(group == g).astype(np.float32) for g in range(4)], axis=-1)
-    blind = np.vectorize(in_blind_zone)(x, y).astype(np.float32) if np.ndim(x) else np.float32(in_blind_zone(float(x), float(y)))
+    if blind is None:
+        blind = zones.in_any_wing(x, y, "merged")
+    blind = np.asarray(blind).astype(np.float32)
     base = np.stack([
         np.clip(dist / 50.0, 0, 2), np.clip(closing / 15.0, -1, 1), np.clip(ttc, 0, 10) / 10.0,
         np.clip(np.abs(x) / 12.0, 0, 2), np.clip(x / 12.0, -2, 2), np.clip(y / 45.0, -2, 2), blind,
     ], axis=-1)
-    tail = np.stack([np.clip(np.asarray(ego_speed) / 25.0, 0, 2),
+    tail = np.stack([np.clip(np.abs(np.asarray(ego_speed)) / 25.0, 0, 2),
                      np.asarray(signal_toward, dtype=np.float32)], axis=-1)
     return np.concatenate([base, oh, tail], axis=-1).astype(np.float32)
 
 
 # ----------------------------- Sinh dữ liệu tổng hợp -----------------------------
 def synth(n, rng):
-    ve = rng.uniform(0, 25, n)
+    ve = np.where(rng.random(n) < 0.2, 0.0, rng.uniform(0, 25, n))      # 20% xe mình đang đứng yên
     grp = rng.choice(4, n, p=[0.25, 0.25, 0.35, 0.15])
     x = rng.uniform(-10, 10, n)
     y = rng.uniform(-35, 35, n)
@@ -71,6 +71,12 @@ def synth(n, rng):
     veh = grp >= 2
     ux[veh] = np.where(rng.random(veh.sum()) < 0.2, rng.uniform(-1.5, 1.5, veh.sum()), rng.normal(0, 0.3, veh.sum()))
     uy[veh] = ve[veh] + rng.uniform(-6, 6, veh.sum())
+    # xe/xe máy đỗ sát lề (đứng yên) và một số xe đang nhập làn từ lề
+    parked = (grp >= 1) & (rng.random(n) < 0.2)
+    ux[parked], uy[parked] = 0.0, 0.0
+    pull = parked & (rng.random(n) < 0.3)
+    ux[pull] = -np.sign(x[pull]) * rng.uniform(0.8, 1.6, pull.sum())
+    uy[pull] = rng.uniform(1.0, 4.0, pull.sum())
     vx, vy = ux, uy - ve                                   # vận tốc tương đối so với xe mình
     sig = rng.choice([-1, 0, 1], n, p=[0.15, 0.7, 0.15])
     signal_toward = ((sig * np.sign(x) > 0) & (np.abs(x) > 1.0)).astype(np.float32)
@@ -82,7 +88,8 @@ def synth(n, rng):
     for t in np.arange(0.0, 3.01, 0.1):
         px, py = x + vx * t, y + vy * t
         hit |= (np.abs(px) <= EGO_HALF_W + w / 2 + 0.3) & (np.abs(py) <= EGO_HALF_L + l / 2 + 0.5)
-    blind = np.vectorize(in_blind_zone)(x, y) > 0
+    variant_front = rng.random(n) < 0.5                       # cánh dạng TRƯỚC hay SAU (ngẫu nhiên theo mẫu)
+    blind = np.where(variant_front, zones.in_any_wing(x, y, "front"), zones.in_any_wing(x, y, "rear"))
     dist_true = np.hypot(x, y)
     label = hit | (blind & (signal_toward > 0)) | (dist_true < 2.5)
 
@@ -93,7 +100,8 @@ def synth(n, rng):
     d = np.hypot(xm, ym)
     closing = -(xm * vxm + ym * vym) / np.maximum(d, 0.1)
     ttc = np.where(closing > 0.3, d / np.maximum(closing, 0.3), np.inf)
-    feats = make_features(d, closing, ttc, xm, ym, grp, ve, signal_toward)
+    blind_m = np.where(variant_front, zones.in_any_wing(xm, ym, "front"), zones.in_any_wing(xm, ym, "rear"))
+    feats = make_features(d, closing, ttc, xm, ym, grp, ve, signal_toward, blind=blind_m)
     return feats, label.astype(np.float32), ttc
 
 
@@ -165,9 +173,9 @@ class HybridRisk:
         d = np.load(path)
         self.mlp = RiskMLP({k: d[k] for k in d.files})
 
-    def score(self, dist, closing, ttc, x, y, cls_name, ego_speed, signal_toward):
+    def score(self, dist, closing, ttc, x, y, cls_name, ego_speed, signal_toward, blind=None):
         g = KIND_GROUP.get(cls_name, 2)
-        f = make_features(dist, closing, ttc, x, y, g, ego_speed, float(signal_toward))
+        f = make_features(dist, closing, ttc, x, y, g, ego_speed, float(signal_toward), blind=blind)
         p = float(self.mlp.predict(f[None, :])[0])
         ts = ttc_score(ttc)
         risk = combine(p, ts)

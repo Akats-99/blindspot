@@ -34,6 +34,7 @@ button,select,input{font:inherit;color:inherit}
 .speed{font-size:44px;font-weight:700;line-height:1}
 .speed small{font-size:13px;color:var(--dim);margin-left:4px;font-weight:500}
 .gear{display:flex;gap:10px;font-weight:700;color:#4a5a7a;letter-spacing:2px;margin-top:2px}
+.gear button{background:none;border:0;font:inherit;color:inherit;letter-spacing:inherit;cursor:pointer;padding:0 2px}
 .gear .on{color:var(--blue)}
 .rsuinfo{text-align:right;font-size:12px}
 #rsuLine{color:var(--green);font-weight:700;font-size:14px}
