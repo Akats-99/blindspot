@@ -24,7 +24,7 @@ async function api(path, body) {
 /* ---------------------------------------------------------------- điều khiển */
 function params() {
   return {algo: $("algo").value, n_vehicles: +$("nveh").value || 25, speed_kmh: +$("speed").value || 0,
-          rsu_spacing: +$("rsu").value || 300, follow: +$("follow").value || 0, scenario: $("scenario").value};
+          rsu_spacing: +$("rsu").value || 300, follow: +$("follow").value || 0, scenario: $("scenario").value, cloud: $("cloud").value === "1"};
 }
 async function doReset() {
   S = await api("/api/reset", params());
@@ -55,7 +55,7 @@ async function control(body) { S = await api("/api/control", body); render(); }
 $("btnReset").onclick = doReset;
 $("btnStep").onclick = async () => { S = await api("/api/step", {n: 5}); render(); };
 $("btnAuto").onclick = () => setAuto(!auto);
-["algo", "nveh", "speed", "rsu", "scenario"].forEach(id => $(id).onchange = doReset);
+["algo", "nveh", "speed", "rsu", "scenario", "cloud"].forEach(id => $(id).onchange = doReset);
 $("wingMode").onchange = () => control({wing_mode: $("wingMode").value});
 document.querySelectorAll("#gear button").forEach(b => b.onclick = () => control({gear: b.dataset.g}));
 $("follow").onchange = () => control({follow: +$("follow").value});
@@ -93,7 +93,7 @@ function render() {
   document.querySelectorAll("#gear button").forEach(b => b.classList.toggle("on", b.dataset.g === c.gear));
   if ($("scenario").value !== c.scenario) $("scenario").value = c.scenario;
   if ($("wingMode").value !== c.wing_mode) $("wingMode").value = c.wing_mode;
-  $("rsuLine").textContent = `RSU S${c.ego.rsu} • ${c.ego.e2e.toFixed(3)}s`;
+  $("rsuLine").textContent = `${c.dirs[c.ego.active_dir].result && c.dirs[c.ego.active_dir].result.cloud ? "Cloud" : "RSU S" + c.ego.rsu} • ${c.ego.e2e.toFixed(3)}s`;
   const top = a.top;
   $("riskLine").textContent = top ? `TTC ${fmtTtc(top.ttc)} | AI Risk ${(top.risk * 100).toFixed(0)}%` : "TTC ∞ | AI Risk 0%";
   $("sigL").classList.toggle("on", c.ego.signal === -1);
@@ -119,6 +119,9 @@ function render() {
   $("kOk").className = k.ok_pct >= 95 ? "good" : (k.ok_pct >= 80 ? "" : "bad");
   $("kHo").textContent = k.handovers;
   $("kEe").textContent = k.early_pct.toFixed(1) + "%";
+  const cl = S.cloud || {enabled: false};
+  $("kCl").textContent = cl.enabled ? k.cloud_pct.toFixed(1) + "%" : "tắt";
+  $("kCg").textContent = cl.enabled ? `${cl.grants} / ${cl.pushes}` : "—";
   const n = $("notice");
   n.hidden = !S.note; n.textContent = S.note || "";
   $("camDirName").textContent = DIRS[c.ego.active_dir];

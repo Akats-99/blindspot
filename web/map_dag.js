@@ -5,7 +5,8 @@ function drawMap() {
   const cvm = $("mapCanvas"), g = cvm.getContext("2d"), W = cvm.width, H = cvm.height, L = S.road_len;
   const sx = x => 30 + (x / L) * (W - 60);
   g.clearRect(0, 0, W, H); g.fillStyle = "#0a1020"; g.fillRect(0, 0, W, H);
-  const roadY = 215;
+  const roadY = 245, cl = S.cloud || {enabled: false};
+  const cloudX = W / 2, cloudY = 38;
   g.fillStyle = "#18233b"; g.fillRect(20, roadY - 26, W - 40, 52);
   g.strokeStyle = "#334155"; g.setLineDash([14, 12]); g.beginPath(); g.moveTo(20, roadY); g.lineTo(W - 20, roadY); g.stroke(); g.setLineDash([]);
   const spacing = S.params.rsu_spacing;
@@ -27,22 +28,53 @@ function drawMap() {
   // liên kết xe -> RSU đang xử lý
   const veh = Object.fromEntries(S.vehicles.map(v => [v.id, v]));
   S.links.forEach(l => {
-    const v = veh[l.vid], r = S.rsus[l.rsu]; if (!v || !r) return;
+    const v = veh[l.vid], r = l.rsu < 0 ? null : S.rsus[l.rsu]; if (!v) return;
+    if (l.rsu < 0) {      // việc được đẩy lên Cloud
+      if (!cl.enabled) return;
+      g.strokeStyle = l.vid === S.cockpit.ego.follow ? "rgba(192,132,252,.9)" : "rgba(192,132,252,.22)";
+      g.lineWidth = l.vid === S.cockpit.ego.follow ? 2 : 1;
+      g.beginPath(); g.moveTo(sx(v.x), roadY); g.quadraticCurveTo((sx(v.x) + cloudX) / 2, roadY - 150, cloudX, cloudY + 26); g.stroke();
+      return;
+    }
+    if (!r) return;
     g.strokeStyle = l.vid === S.cockpit.ego.follow ? "rgba(56,189,248,.8)" : "rgba(148,163,184,.25)";
     g.lineWidth = l.vid === S.cockpit.ego.follow ? 2 : 1;
     g.beginPath(); g.moveTo(sx(v.x), roadY); g.quadraticCurveTo((sx(v.x) + sx(r.x)) / 2, roadY - 60, sx(r.x), roadY - 70); g.stroke();
   });
   g.lineWidth = 1;
+  drawCloud(g, cl, cloudX, cloudY, sx);
   S.vehicles.forEach(v => {
     const me = v.id === S.cockpit.ego.follow, x = sx(v.x), y = roadY + (v.id % 2 ? 10 : -10);
     g.fillStyle = me ? "#38bdf8" : "#94a3b8"; g.fillRect(x - (me ? 7 : 5), y - 4, me ? 14 : 10, 8);
     if (me) { g.fillStyle = "#38bdf8"; g.font = "bold 11px Segoe UI"; g.textAlign = "center"; g.fillText("#" + v.id, x, y + 20); }
   });
   g.fillStyle = "#8da0c0"; g.font = "12px Segoe UI"; g.textAlign = "left";
-  g.fillText(`Đường vòng dài ${Math.round(L)} m • ${S.rsus.length} RSU cách nhau ${spacing} m • xanh dương = đang chạy, cam = đang chờ • chữ dưới RSU = service đang cache`, 20, H - 10);
+  g.fillText(`Đường vòng dài ${Math.round(L)} m • ${S.rsus.length} RSU cách nhau ${spacing} m • xanh dương = đang chạy, cam = đang chờ • tím = Cloud (+n = lõi được cấp thêm) • chữ dưới RSU = service đang cache`, 20, H - 10);
+}
+function drawCloud(g, cl, cx0, cy, sx) {
+  if (!cl.enabled) {
+    g.fillStyle = "#475569"; g.font = "12px Segoe UI"; g.textAlign = "center"; g.fillText("Cloud: tắt", cx0, cy + 4); return;
+  }
+  // đường nối Cloud -> từng RSU (sáng lên khi vừa cấp lõi / đẩy model)
+  const ev = {}; (cl.events || []).forEach(e => { ev[e.rsu] = e.kind; });
+  S.rsus.forEach(r => {
+    const k = ev[r.idx], x = sx(r.x);
+    g.strokeStyle = k === "grant" ? "#c084fc" : k === "push" ? "#38bdf8" : k === "revoke" ? "#f59e0b" : "rgba(148,163,184,.18)";
+    g.lineWidth = k ? 2.5 : 1; g.setLineDash(k ? [] : [4, 5]);
+    g.beginPath(); g.moveTo(cx0, cy + 22); g.lineTo(x, 245 - 100); g.stroke();
+    if (r.extra > 0) { g.fillStyle = "#c084fc"; g.font = "bold 11px Segoe UI"; g.textAlign = "left"; g.fillText("+" + r.extra, x + 14, 245 - 84); }
+  });
+  g.setLineDash([]); g.lineWidth = 1;
+  // biểu tượng đám mây
+  g.fillStyle = "#1e1b3a"; g.strokeStyle = "#c084fc"; g.lineWidth = 2; g.beginPath();
+  g.arc(cx0 - 26, cy + 4, 14, Math.PI * .5, Math.PI * 1.5); g.arc(cx0 - 6, cy - 10, 17, Math.PI, Math.PI * 2);
+  g.arc(cx0 + 20, cy - 2, 14, Math.PI * 1.2, Math.PI * .5); g.closePath(); g.fill(); g.stroke(); g.lineWidth = 1;
+  g.fillStyle = "#e9d5ff"; g.font = "bold 13px Segoe UI"; g.textAlign = "center"; g.fillText("CLOUD", cx0 - 3, cy + 2);
+  g.fillStyle = "#8da0c0"; g.font = "11px Segoe UI";
+  g.fillText(`${cl.busy + cl.queue}/${cl.cores} lõi • kho cấp phát ${cl.pool}/${cl.pool_total} • WAN ${cl.wan_ms} ms`, cx0, cy + 30);
 }
 function drawRsuTable() {
-  const rows = S.rsus.map(r => `<tr><td>${r.name}</td><td>${r.queue}</td><td>${r.busy}/${r.cores}</td>
+  const rows = S.rsus.map(r => `<tr><td>${r.name}</td><td>${r.queue}</td><td>${r.busy}/${r.cores}${r.extra ? ` <span class="dim">(+${r.extra} Cloud)</span>` : ""}</td>
     <td>${r.cache.join(", ") || "—"}</td><td>${r.served}</td><td>${r.misses}</td><td>×${r.speed}</td></tr>`).join("");
   $("rsuTable").innerHTML = `<table><tr><th>RSU</th><th>Hàng đợi</th><th>Đang chạy</th><th>Cache</th><th>Đã phục vụ</th><th>Miss cache</th><th>Tốc độ</th></tr>${rows}</table>`;
 }
@@ -73,11 +105,11 @@ function drawDag() {
   const early = r.early, ms = v => v.toFixed(0) + " ms";
   node(g, 20, 85, 160, 80, "S1 • Early-exit", ["Trên xe", ms(r.s1_ms), early ? "→ THOÁT SỚM" : "→ có vật, gửi RSU"], "#38bdf8", false);
   arrow(g, 180, 110, 270, 62, early); arrow(g, 180, 140, 270, 192, early);
-  const sv = (t, s, c) => early ? ["—"] : [`RSU S${s.rsu} (${s.hops} chặng)`, `mạng ${ms(s.net_ms)} • chờ ${ms(s.wait_ms)}`, `chạy ${ms(s.exec_ms)} • nạp ${ms(s.load_ms)}`];
+  const sv = (t, s, c) => early ? ["—"] : [s.cloud ? `CLOUD (qua RSU S${s.rsu}, WAN)` : `RSU S${s.rsu} (${s.hops} chặng)`, `mạng ${ms(s.net_ms)} • chờ ${ms(s.wait_ms)}`, `chạy ${ms(s.exec_ms)} • nạp ${ms(s.load_ms)}`];
   node(g, 270, 20, 250, 84, "S2 • YOLO (camera)", sv("S2", r.s2), "#a78bfa", early);
   node(g, 270, 150, 250, 84, "S3 • Radar", sv("S3", r.s3), "#34d399", early);
   arrow(g, 520, 62, 610, 110, early); arrow(g, 520, 192, 610, 140, early);
-  node(g, 610, 85, 190, 80, "S4 • Rủi ro lai", early ? ["—"] : [`TTC + MLP @ S${r.s4.rsu}`, `chờ ${ms(r.s4.wait_ms)} • chạy ${ms(r.s4.exec_ms)}`], "#f59e0b", early);
+  node(g, 610, 85, 190, 80, "S4 • Rủi ro lai", early ? ["—"] : [`TTC + MLP @ ${r.s4.cloud ? "Cloud" : "S" + r.s4.rsu}`, `chờ ${ms(r.s4.wait_ms)} • chạy ${ms(r.s4.exec_ms)}`], "#f59e0b", early);
   arrow(g, 800, 125, 850, 125, false);
   const lv = r.e2e > S.params.deadline ? "#ef4444" : "#22c55e";
   node(g, 850, 85, 135, 80, "Cảnh báo", [`E2E ${r.e2e.toFixed(3)} s`, r.e2e > S.params.deadline ? "TRỄ HẠN CHÓT" : "đúng hạn", r.handover ? "có handover" : ""], lv, false);

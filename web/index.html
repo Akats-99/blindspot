@@ -34,6 +34,7 @@
         <option value="gear">Theo số xe (D/R)</option>
         <option value="camera">Theo camera</option>
       </select></label>
+    <label>Cloud <select id="cloud"><option value="1" selected>Bật</option><option value="0">Tắt</option></select></label>
     <label>Xe <input id="nveh" type="number" value="25" min="2" max="80"></label>
     <label>km/h <input id="speed" type="number" value="50" min="0" max="120" step="5"></label>
     <label>RSU(m) <input id="rsu" type="number" value="300" min="150" max="600" step="50"></label>
@@ -135,6 +136,8 @@
       <div class="kpi"><span id="kOkLbl">Đạt an toàn (&lt; 3.0s)</span><b id="kOk" class="good">100.0%</b></div>
       <div class="kpi"><span>Handover</span><b id="kHo">0</b></div>
       <div class="kpi"><span>Early-Exit (S1)</span><b id="kEe" class="blue">0.0%</b></div>
+      <div class="kpi"><span>Lên Cloud</span><b id="kCl" class="cloud">0.0%</b></div>
+      <div class="kpi"><span>Cloud cấp lõi / đẩy model</span><b id="kCg" class="cloud">0 / 0</b></div>
     </div>
   </section>
 </main>

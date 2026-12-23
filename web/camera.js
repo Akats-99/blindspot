@@ -87,7 +87,7 @@ function renderCamPanel() {
     $("camInfo").textContent = "Camera đang tắt (đang xem dữ liệu mô phỏng)";
     el.innerHTML = `<h3 class="${lv.txt}">${st.level === "AN TOAN" ? "AN TOÀN" : "NHÁY ĐÈN: " + DIRS[d]}</h3>
       <div class="row dim">Đang hiển thị camera mô phỏng hướng ${DIRS[d]}.</div>
-      <div class="row">${r ? (r.early ? "S1: thoát sớm (không có vật trong phạm vi)" : `Xử lý tại: <b>S${r.rsu}</b> (Hybrid (TTC + MLP))`) : "—"}</div>
+      <div class="row">${r ? (r.early ? "S1: thoát sớm (không có vật trong phạm vi)" : `Xử lý tại: <b>${r.cloud ? "Cloud" : "S" + r.rsu}</b> (Hybrid (TTC + MLP))`) : "—"}</div>
       <div class="row">${st.top ? `TTC ${fmtTtc(st.top.ttc)} | AI Risk <b>${(st.top.risk * 100).toFixed(1)}%</b>` : "TTC ∞ | AI Risk 0%"}</div>
       <div class="row">${r ? `Pipeline AI (S2+S4): <b>${(r.pipeline_ms || 0).toFixed(0)} ms</b> | Tổng E2E: <b>${r.e2e.toFixed(3)} s</b>` : ""}</div>
       <hr><div class="row dim">Bật camera hoặc tải ảnh để thay dữ liệu mô phỏng bằng nhận diện YOLO thật.</div>`;
