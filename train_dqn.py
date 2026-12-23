@@ -22,7 +22,8 @@ torch.set_num_threads(2)
 def random_params(rng):
     return EnvParams(n_vehicles=rng.choice([15, 25, 35, 45, 60]), speed_kmh=rng.choice([20, 40, 50, 60, 80]),
                      rsu_spacing=rng.choice([200, 300, 400, 500]), cores=rng.choice([1, 2, 2, 3]),
-                     cache_cap=rng.choice([1, 2, 2]), yolo_ms=rng.choice([60, 90, 120, 150]))
+                     cache_cap=rng.choice([1, 2, 2]), yolo_ms=rng.choice([60, 90, 120, 150]),
+                     cloud_enabled=rng.random() < 0.8, wan_ms=rng.choice([30, 60, 100]))
 
 
 def evaluate(policy_factory, params, seeds, sim_s=40.0):
@@ -67,8 +68,10 @@ def main():
 
     # Đánh giá trên các seed KHÔNG dùng khi huấn luyện, ở nhiều mức tải
     report = {}
-    for label, n_veh in (("tải vừa (25 xe)", 25), ("tải cao (45 xe)", 45), ("quá tải (60 xe)", 60)):
-        p = EnvParams(n_vehicles=n_veh)
+    for label, n_veh, cores, cloud in (("tải vừa (25 xe)", 25, 2, True), ("tải cao (45 xe)", 45, 2, True),
+                                       ("quá tải (60 xe, 1 lõi/RSU)", 60, 1, True),
+                                       ("quá tải, KHÔNG có Cloud (60 xe, 1 lõi/RSU)", 60, 1, False)):
+        p = EnvParams(n_vehicles=n_veh, cores=cores, cloud_enabled=cloud)
         res = {}
         for name, cls in HEURISTICS.items():
             res[name] = evaluate(cls, p, seeds=range(5000, 5006))

@@ -47,7 +47,7 @@ class Session:
             self.episode += 1
             policy, algo, note = self._policy(req.algo)
             p = EnvParams(n_vehicles=max(2, min(80, req.n_vehicles)), speed_kmh=max(0.0, min(120.0, req.speed_kmh)),
-                          rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)))
+                          rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)), cloud_enabled=req.cloud)
             self.env = RSUEnv(p, seed=1 + self.episode, policy=policy)
             self.world = CockpitWorld(self.env, self.risk, follow=req.follow, seed=7 + self.episode,
                                      scenario=req.scenario, wing_mode=self.wing_mode)
@@ -87,7 +87,7 @@ class Session:
                 "params": {"n_vehicles": env.p.n_vehicles, "speed_kmh": env.p.speed_kmh,
                            "rsu_spacing": env.p.rsu_spacing, "deadline": env.p.deadline},
                 "dqn_available": self.dqn_policy is not None,
-                "cockpit": w.snapshot(), "kpis": env.kpis(), "rsus": env.rsu_state(), "road_len": env.L,
+                "cockpit": w.snapshot(), "kpis": env.kpis(), "rsus": env.rsu_state(), "cloud": env.cloud_state(), "road_len": env.L,
                 "vehicles": [{"id": v.id, "x": v.x, "nearest": v.nearest} for v in env.vehicles],
                 "links": links, "history": hist, "model": Path(self.model_path).name,
             }
@@ -167,5 +167,5 @@ class Session:
             return {"w": W, "h": H, "direction": direction, "direction_vn": config.DIR_VN[direction],
                     "detections": out, "level": level, "early_exit": early,
                     "yolo_ms": yolo_ms, "s4_ms": s4_ms, "pipeline_ms": yolo_ms + s4_ms, "e2e_s": res["e2e"],
-                    "rsu_name": None if rsu is None else f"S{rsu}", "model": Path(self.model_path).name,
+                    "rsu_name": None if rsu is None else ("Cloud" if res.get("cloud") else f"S{rsu}"), "model": Path(self.model_path).name,
                     "imgsz": imgsz, "algo_label": ALGO_LABEL[self.algo]}

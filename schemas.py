@@ -9,6 +9,7 @@ class ResetReq(BaseModel):
     rsu_spacing: float = 300.0
     follow: int = 0
     scenario: str = "normal"
+    cloud: bool = True
 
 
 class ControlReq(BaseModel):
