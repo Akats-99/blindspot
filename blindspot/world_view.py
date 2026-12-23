@@ -80,5 +80,5 @@ def _result_view(res, env):
         return {"early": True, "e2e": res["e2e"], "s1_ms": res["s1_ms"]}
     pipe = res["s2"]["exec_ms"] + res["s2"]["load_ms"] + res["s4"]["exec_ms"]
     return {"early": False, "e2e": res["e2e"], "s1_ms": res["s1_ms"], "s2": res["s2"], "s3": res["s3"],
-            "s4": res["s4"], "down_ms": res["down_ms"], "fusion_ms": res["fusion_ms"], "rsu": res["rsu"],
+            "s4": res["s4"], "down_ms": res["down_ms"], "fusion_ms": res["fusion_ms"], "rsu": res["rsu"], "cloud": res.get("cloud", False),
             "pipeline_ms": pipe, "handover": res["handover"], "t": res["t"]}

@@ -13,14 +13,14 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from .rsu_env import K_CAND, STATE_DIM, Policy
+from .rsu_env import N_ACT, STATE_DIM, Policy
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 DEFAULT_WEIGHTS = MODEL_DIR / "dqn_offload.pt"
 
 
 class DuelingQNet(nn.Module):
-    def __init__(self, in_dim=STATE_DIM, n_act=K_CAND, hid=128):
+    def __init__(self, in_dim=STATE_DIM, n_act=N_ACT, hid=128):
         super().__init__()
         self.trunk = nn.Sequential(nn.Linear(in_dim, hid), nn.ReLU(), nn.Linear(hid, hid), nn.ReLU())
         self.value = nn.Sequential(nn.Linear(hid, 64), nn.ReLU(), nn.Linear(64, 1))
