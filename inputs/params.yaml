@@ -1,0 +1,59 @@
+# =====================================================================
+#  THAM SỐ ĐẦU VÀO (INPUT) CỦA MÔ PHỎNG
+#  Sửa file này rồi bấm nút "Reset" trên giao diện: các tham số được nạp lại
+#  ngay, KHÔNG cần tắt/bật lại server. (Riêng mục `mo_phong` chỉ là giá trị
+#  mặc định khi mở trang: nó đặt sẵn các ô Xe, km/h, RSU, Cloud.)
+#  Chỉ cần ghi tham số muốn đổi; tham số nào xoá/bỏ trống thì dùng mặc định trong code.
+#  Đơn vị nằm ở cuối mỗi dòng. Các số mạng/Cloud là GIẢ ĐỊNH mô phỏng, không đo thật.
+# =====================================================================
+
+# ---- Giá trị mặc định của các ô trên giao diện ----
+mo_phong:
+  n_vehicles: 25        # số xe trên đường vòng (2..80)
+  speed_kmh: 50         # tốc độ cơ sở của dòng xe (km/h)
+  rsu_spacing: 300      # khoảng cách giữa 2 RSU (m, 150..600)
+  cloud: true           # bật Cloud
+
+# ---- Trạm RSU (máy trạm bên đường) ----
+rsu:
+  cores: 2              # số lõi CPU mỗi RSU
+  cache_cap: 2          # 2 = cache đủ yolo+radar; 1 = chỉ cache được một service
+  access_ms: 8          # độ trễ truy cập xe -> RSU (ms)
+  uplink_mbps: 20       # băng thông lên xe -> RSU (Mbps)
+  hop_ms: 6             # độ trễ mỗi chặng RSU <-> RSU kề nhau (ms)
+  handover_ms: 30       # thời gian chuyển vùng phủ sóng (ms)
+  busy_queue: 3         # hàng đợi từ mức này thì RSU coi là "bận"
+  timeout_s: 5.0        # chờ quá mức này thì yêu cầu bị bỏ (s)
+
+# ---- Cloud ----
+cloud:
+  cloud_cores: 6        # số lõi của Cloud
+  cloud_speed: 3.0      # Cloud nhanh gấp mấy lần RSU
+  wan_ms: 60            # độ trễ một chiều RSU <-> Cloud (ms)
+  wan_mbps: 50          # băng thông RSU -> Cloud (Mbps)
+  cloud_cost: 0.05      # phạt mỗi việc đẩy lên Cloud (dùng khi huấn luyện DQN)
+  cloud_pool: 6         # số lõi Cloud có thể cấp thêm cho các RSU cùng lúc
+  max_extra: 2          # mỗi RSU được cấp thêm tối đa bấy nhiêu lõi
+  grant_q: 3            # RSU có hàng đợi >= mức này thì được cấp thêm lõi
+  orch_period: 1.0      # chu kỳ Cloud điều phối (s)
+
+# ---- Thời gian xử lý từng service (ms, trên RSU) và kích thước dữ liệu ----
+tac_vu:
+  yolo_ms: 90           # S2: YOLO
+  radar_ms: 25          # S3: xử lý radar
+  risk_ms: 8            # S4: TTC + MLP
+  s1_ms: 4              # S1: phát hiện chuyển động
+  fusion_ms: 2          # S5: hợp nhất
+  frame_kb: 120         # kích thước một khung hình gửi đi (KB)
+  small_kb: 4           # kích thước dữ liệu nhỏ (KB)
+  offload_hz: 2.0       # số khung/giây mỗi xe gửi lên
+  deadline: 3.0         # hạn chót (s)
+  early_exit_p: 0.3     # tỉ lệ khung của xe nền thoát sớm ở S1
+
+# ---- Hai cánh điểm mù (m, toạ độ xe: +x phải, +y phía trước, gốc ở tâm xe) ----
+canh:
+  half_w: 0.95          # nửa bề rộng xe
+  wing_w: 3.6           # bề ngang mỗi cánh
+  # [inner_top, outer_top, bottom] = y của mép trong phía trên, mép ngoài phía trên, đáy
+  front: {left: [0.75, 1.50, -6.00],  right: [0.75, 2.00, -4.75]}    # hình TRƯỚC
+  rear:  {left: [0.75, -1.75, -6.00], right: [0.75, -0.50, -4.75]}   # hình SAU
