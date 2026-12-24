@@ -35,6 +35,23 @@ Các công cụ cũ vẫn dùng được: `main_video.py` (video → video cản
 - Ô "Tình huống": bình thường / xe mình dừng lề TRÁI / PHẢI (số P, vẫn đủ 4 hướng cảnh báo) /
   xe khác đỗ lề TRÁI / PHẢI (một số xe đỗ bất ngờ nhập làn). Các tham số này là giả định mô phỏng, không phải số đo thực.
 
+## Tầng Cloud (mới)
+`blindspot/rsu_env.py` có thêm lớp `Cloud` (bật/tắt bằng ô "Cloud" trên giao diện hoặc `EnvParams(cloud_enabled=...)`), ba vai trò:
+1. **Nhận việc tràn**: Cloud là hành động thứ 6 của DQN (cạnh 5 RSU gần nhất). Nhiều lõi và nhanh hơn (x3) nhưng xa (WAN 60 ms một chiều,
+   băng thông 50 Mbps) và bị phạt nhỏ 0.05 trong reward để DQN không lạm dụng.
+2. **Phân phát tài nguyên**: mỗi 1 s Cloud cấp thêm lõi (kho 6 lõi, mỗi RSU tối đa +2) cho RSU có hàng đợi >= 3, thu hồi khi rảnh.
+3. **Kho model**: RSU thiếu model phải tải từ Cloud (thêm 2 lượt WAN); Cloud chủ động đẩy model được yêu cầu nhiều xuống cache RSU.
+Trên bản đồ: biểu tượng Cloud phía trên, đường tím = việc đẩy lên Cloud, "+n" cạnh RSU = lõi được cấp thêm, ô KPI "Lên Cloud" và "cấp lõi / đẩy model".
+Toàn bộ số WAN/lõi/tốc độ là GIẢ ĐỊNH (sửa trong `EnvParams`). DQN đã huấn luyện lại (không gian hành động đổi từ 5 lên 6), kết quả: `outputs/dqn_eval_cloud.json`.
+Đo trên 6 seed chưa thấy khi huấn luyện, 40 s mô phỏng: có Cloud, 60 xe, 1 lõi/RSU: DQN đạt hạn 100% (mean 0.191 s), ECT 100% (0.195 s);
+khi TẮT Cloud cùng điều kiện: ECT 49%, DQN 34% (DQN huấn luyện chủ yếu có Cloud nên yếu khi tắt Cloud).
+
+## Thư mục inputs/ (tham số đầu vào)
+`inputs/params.yaml` gom các tham số hay chỉnh: RSU (số lõi, cache, băng thông...), Cloud (số lõi, tốc độ, WAN, cấp lõi...),
+thời gian xử lý từng service, và hình dạng hai cánh điểm mù. **Sửa file rồi bấm Reset trên giao diện** là có hiệu lực, không cần khởi động lại server.
+Tham số sai tên hoặc sai kiểu sẽ bị bỏ qua và hiện cảnh báo ở thanh thông báo; file hỏng thì dùng mặc định. Mục `mo_phong` là giá trị mặc định của các ô Xe, km/h, RSU, Cloud khi mở trang.
+Lưu ý: DQN đã huấn luyện với tham số mặc định; đổi mạnh tham số (ví dụ WAN rất lớn) thì nên chạy lại `train_dqn.py`.
+
 ## Huấn luyện lại
 ```powershell
 python train_dqn.py --episodes 80          # models/dqn_offload.pt + outputs/dqn_eval.json (vài phút, CPU)

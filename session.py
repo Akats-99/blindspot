@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from blindspot import config, zones
+from blindspot import config, settings, zones
 from blindspot.detector import YoloDetector
 from blindspot.dqn import DQNPolicy
 from blindspot.motion import MotionDetector
@@ -32,7 +32,7 @@ class Session:
         self.model_path = config.MODEL_PATH
         self.wing_mode = "merged"
         self.frame_ctr, self.last_had_obj = {}, {}
-        self.reset(ResetReq())
+        self.reset(ResetReq(**settings.defaults(settings.load()[0])))
 
     # ------------------------------------------------------------------
     def _policy(self, algo):
@@ -46,8 +46,13 @@ class Session:
         with self.lock:
             self.episode += 1
             policy, algo, note = self._policy(req.algo)
+            cfg, warns = settings.load()                 # nạp lại inputs/params.yaml mỗi lần Reset
+            settings.apply_wings(cfg, warns)
+            extra = settings.env_overrides(cfg, warns)
+            if warns:
+                note = ((note + " | ") if note else "") + "inputs/params.yaml: " + "; ".join(warns)
             p = EnvParams(n_vehicles=max(2, min(80, req.n_vehicles)), speed_kmh=max(0.0, min(120.0, req.speed_kmh)),
-                          rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)), cloud_enabled=req.cloud)
+                          rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)), cloud_enabled=req.cloud, **extra)
             self.env = RSUEnv(p, seed=1 + self.episode, policy=policy)
             self.world = CockpitWorld(self.env, self.risk, follow=req.follow, seed=7 + self.episode,
                                      scenario=req.scenario, wing_mode=self.wing_mode)
