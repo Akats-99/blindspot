@@ -21,6 +21,7 @@ $("btnCam").onclick = async () => {
 };
 function stopCam() {
   camRunning = false; clearTimeout(camTimer);
+  if (video.src) { video.pause(); video.removeAttribute("src"); video.load(); }      // đang phát file video
   if (camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null; video.srcObject = null; camInfo = null; octx.clearRect(0, 0, ov.width, ov.height);
   camShow(stillMode ? "still" : "none"); $("btnCam").textContent = "Bật Camera"; $("camInfo").textContent = "Camera đang tắt";
@@ -46,6 +47,17 @@ async function camLoop() {
   }
   camTimer = setTimeout(camLoop, 120);
 }
+$("fileVid").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (camRunning) stopCam();
+  stillMode = false;
+  video.srcObject = null; video.src = URL.createObjectURL(f); video.muted = true; video.loop = true; video.playsInline = true;
+  e.target.value = "";
+  try { await video.play(); } catch (err) { $("camInfo").textContent = "Không phát được video: " + err.message; return; }
+  camRunning = true; camShow("video"); $("btnCam").textContent = "Dừng video";
+  if (!auto) setAuto(true);               // video chạy theo thời gian thực nên mô phỏng cũng phải chạy
+  sizeOverlay(); camLoop();
+};
 $("fileImg").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   if (camRunning) stopCam();

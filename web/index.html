@@ -95,6 +95,9 @@
         <label class="btn ghost">Tải ảnh đường phố / đầu xe
           <input id="fileImg" type="file" accept="image/*" hidden>
         </label>
+        <label class="btn ghost">Tải video (mp4, webm...)
+          <input id="fileVid" type="file" accept="video/*" hidden>
+        </label>
         <label class="inl">imgsz
           <select id="imgsz"><option>320</option><option>416</option><option>640</option></select>
         </label>
@@ -108,7 +111,7 @@
           <video id="video" playsinline muted></video>
           <img id="still" alt="">
           <canvas id="overlay"></canvas>
-          <div id="camPlaceholder" class="placeholder"><div>Bật camera hoặc tải ảnh để nhận diện bằng YOLO.<br>
+          <div id="camPlaceholder" class="placeholder"><div>Bật camera, tải ảnh hoặc tải video để nhận diện bằng YOLO.<br>
             Hướng camera = hướng đang chọn ở buồng lái (<b id="camDirName">TRƯỚC</b>).</div></div>
         </div>
         <div id="camPanel" class="campanel"></div>
