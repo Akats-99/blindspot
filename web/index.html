@@ -99,10 +99,19 @@
           <input id="fileVid" type="file" accept="video/*" hidden>
         </label>
         <label class="inl">imgsz
-          <select id="imgsz"><option>320</option><option>416</option><option>640</option></select>
+          <select id="imgsz"><option>320</option><option>416</option><option selected>640</option><option>960</option></select>
         </label>
         <label class="inl">conf
           <select id="conf"><option>0.15</option><option selected>0.25</option><option>0.4</option></select>
+        </label>
+        <label class="inl">Model
+          <select id="model"><option value="yolov8n.pt">n (nhanh)</option><option value="yolov8s.pt" selected>s (chính xác hơn)</option><option value="yolov8m.pt">m (chính xác nhất)</option></select>
+        </label>
+        <label class="inl">Video
+          <select id="vmode"><option value="frame" selected>Từng khung (chính xác)</option><option value="real">Thời gian thực (bỏ khung)</option></select>
+        </label>
+        <label class="inl">Tốc độ
+          <select id="vrate"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option></select>
         </label>
         <span id="camInfo" class="dim">Camera đang tắt</span>
       </div>

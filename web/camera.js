@@ -31,21 +31,42 @@ function sizeOverlay() { const b = $("camBox").getBoundingClientRect(); ov.width
 window.addEventListener("resize", () => { if (camRunning || stillMode) sizeOverlay(); });
 
 async function sendFrame(srcEl, w, h, track) {
-  grab.width = 480; grab.height = Math.round(480 * h / w);
+  const gw = Math.min(w, Math.max(480, +$("imgsz").value));      // gửi ảnh đủ lớn để vật nhỏ/xa còn thấy rõ
+  grab.width = gw; grab.height = Math.round(gw * h / w);
   grab.getContext("2d").drawImage(srcEl, 0, 0, grab.width, grab.height);
-  const blob = await new Promise(res => grab.toBlob(res, "image/jpeg", 0.75));
-  const q = new URLSearchParams({direction: S.cockpit.ego.active_dir, track: track ? 1 : 0, imgsz: $("imgsz").value, conf: $("conf").value});
+  const blob = await new Promise(res => grab.toBlob(res, "image/jpeg", 0.88));
+  const q = new URLSearchParams({direction: S.cockpit.ego.active_dir, track: track ? 1 : 0, imgsz: $("imgsz").value,
+                                 conf: $("conf").value, model: $("model").value});
+  if (frameMode()) q.set("ts", video.currentTime);               // tracker dùng đúng thời gian của video
   const r = await fetch("/api/detect?" + q, {method: "POST", body: blob});
   return r.json();
 }
+const VSTEP = 1 / 15;                    // chế độ từng khung: mỗi lần tiến 1/15 s của video
+const frameMode = () => !!video.src && $("vmode").value === "frame";
+const seekTo = t => new Promise(res => { video.onseeked = res; video.currentTime = t; });
 async function camLoop() {
   if (!camRunning) return;
+  if (frameMode()) {                      // xử lý lần lượt từng khung, không bỏ sót khung nào dù YOLO chậm
+    if (!video.paused) video.pause();
+    if (!camBusy && video.videoWidth) {
+      camBusy = true;
+      try {
+        camInfo = await sendFrame(video, video.videoWidth, video.videoHeight, true); drawOverlay(); renderCamPanel();
+        const nt = video.currentTime + VSTEP * +$("vrate").value;
+        await seekTo(nt >= video.duration ? 0 : nt);
+      } catch (e) { console.error(e); } finally { camBusy = false; }
+    }
+    camTimer = setTimeout(camLoop, 0);
+    return;
+  }
+  if (video.src && video.paused) video.play();
+  video.playbackRate = video.src ? +$("vrate").value : 1;
   if (!camBusy && video.videoWidth) {
     camBusy = true;
     try { camInfo = await sendFrame(video, video.videoWidth, video.videoHeight, true); drawOverlay(); renderCamPanel(); }
     catch (e) { console.error(e); } finally { camBusy = false; }
   }
-  camTimer = setTimeout(camLoop, 120);
+  camTimer = setTimeout(camLoop, 60);
 }
 $("fileVid").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
