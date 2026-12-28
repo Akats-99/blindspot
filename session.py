@@ -156,7 +156,9 @@ class Session:
                 ex, ey = cam_to_ego(direction, lat, fwd)
                 toward = 1.0 if (self.world.signal * (1 if ex > 0 else -1) > 0 and abs(ex) > 1.0) else 0.0
                 ttc = None if math.isinf(tr.ttc_s) else tr.ttc_s
-                blind = bool(zones.in_any_wing(ex, ey, self.world.wing_variant()))
+                variant = self.world.wing_variant()
+                blind = bool(zones.in_any_wing(ex, ey, variant))
+                wing = next((sd for sd in ("left", "right") if zones.in_wing(ex, ey, sd, variant)), None)
                 s = self.risk.score(tr.dist_m, tr.closing_ms, tr.ttc_s, ex, ey, tr.cls_name,
                                     self.world.ego_speed, toward, blind=blind)
                 deg = math.degrees(az)
@@ -164,7 +166,7 @@ class Session:
                 item = {"id": tr.track_id, "cls": tr.cls_name, "label": config.DISPLAY_VN.get(tr.cls_name, tr.cls_name),
                         "conf": tr.conf, "bbox": [x1 / W, y1 / H, x2 / W, y2 / H], "dist": tr.dist_m,
                         "closing": tr.closing_ms, "ttc": ttc, "risk": s["risk"], "mlp": s["mlp"],
-                        "level": s["level"], "pos": pos}
+                        "level": s["level"], "pos": pos, "wing": wing}
                 out.append(item)
                 live.append({**item, "lat": lat, "fwd": fwd})
             s4_ms = (time.perf_counter() - t1) * 1000
