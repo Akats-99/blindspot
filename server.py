@@ -45,9 +45,9 @@ def api_control(req: ControlReq):
 
 @app.post("/api/detect")
 async def api_detect(request: Request, direction: str = "front", track: int = 1, imgsz: int = 320,
-                     conf: float = 0.25):
+                     conf: float = 0.25, model: str = "", ts: float | None = None):
     data = await request.body()
-    return await run_in_threadpool(session.detect, data, direction, bool(track), imgsz, conf)
+    return await run_in_threadpool(session.detect, data, direction, bool(track), imgsz, conf, model, ts)
 
 
 @app.get("/")

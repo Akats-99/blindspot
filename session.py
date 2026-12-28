@@ -31,7 +31,7 @@ class Session:
         self.detectors, self.motion, self.assessors = {}, {}, {}
         self.model_path = config.MODEL_PATH
         self.wing_mode = "merged"
-        self.frame_ctr, self.last_had_obj = {}, {}
+        self.frame_ctr, self.last_had_obj, self.last_ts = {}, {}, {}
         self.reset(ResetReq(**settings.defaults(settings.load()[0])))
 
     # ------------------------------------------------------------------
@@ -98,12 +98,16 @@ class Session:
             }
 
     # ------------------------------------------------------------------ camera thực tế
-    def _detector(self, key, road=True):
-        if key not in self.detectors:
-            self.detectors[key] = YoloDetector(self.model_path, road=road)
-        return self.detectors[key]
+    ALLOWED_MODELS = ("yolov8n.pt", "yolov8s.pt", "yolov8m.pt")      # n nhanh nhất, m chính xác nhất (tự tải lần đầu)
 
-    def detect(self, data: bytes, direction: str, track: bool, imgsz: int, conf: float):
+    def _detector(self, key, road=True, model=None):
+        path = model if model in self.ALLOWED_MODELS else self.model_path
+        if (key, path) not in self.detectors:
+            self.detectors[(key, path)] = YoloDetector(path, road=road)
+        return self.detectors[(key, path)]
+
+    def detect(self, data: bytes, direction: str, track: bool, imgsz: int, conf: float,
+               model: str = "", ts: float | None = None):
         frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return {"error": "Không đọc được ảnh"}
@@ -111,9 +115,15 @@ class Session:
             direction = "front"
         H, W = frame.shape[:2]
         with self.lock:
-            t = time.monotonic()
+            t = ts if ts is not None else time.monotonic()      # ts = thời gian trong video (chế độ từng khung)
             key = direction if track else "still"
-            det = self._detector(key)
+            det = self._detector(key, model=model)
+            if track and ts is not None:                         # video lặp lại từ đầu: xoá trạng thái tracker/rủi ro cũ
+                if ts < self.last_ts.get(direction, -1.0) - 0.5:
+                    det.reset()
+                    self.assessors = {k: v for k, v in self.assessors.items() if k[0] != direction}
+                    self.motion.pop(direction, None)
+                self.last_ts[direction] = ts
             # --- Service 1: cổng chuyển động (chỉ khi là luồng camera) ---
             early = False
             if track:
@@ -173,4 +183,4 @@ class Session:
                     "detections": out, "level": level, "early_exit": early,
                     "yolo_ms": yolo_ms, "s4_ms": s4_ms, "pipeline_ms": yolo_ms + s4_ms, "e2e_s": res["e2e"],
                     "rsu_name": None if rsu is None else ("Cloud" if res.get("cloud") else f"S{rsu}"), "model": Path(self.model_path).name,
-                    "imgsz": imgsz, "algo_label": ALGO_LABEL[self.algo]}
+                    "imgsz": imgsz, "model": Path(model if model in self.ALLOWED_MODELS else self.model_path).name, "algo_label": ALGO_LABEL[self.algo]}
