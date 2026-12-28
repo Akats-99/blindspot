@@ -10,10 +10,25 @@ function polyPath(ctx, pts) {
   pts.forEach(([x, y], i) => { const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
   ctx.closePath();
 }
-function zoneColor(level, pulse) {
-  if (level === "NGUY HIEM") return `rgba(239,68,68,${0.28 + 0.2 * pulse})`;
-  if (level === "CANH BAO") return "rgba(245,158,11,0.26)";
-  return "rgba(56,189,248,0.10)";
+function zoneColor(level, pulse, k = 1) {       // k: độ đậm (ô "Đậm")
+  const a = v => Math.min(0.95, v * k).toFixed(3);
+  if (level === "NGUY HIEM") return `rgba(239,68,68,${a(0.28 + 0.2 * pulse)})`;
+  if (level === "CANH BAO") return `rgba(245,158,11,${a(0.26)})`;
+  return `rgba(56,189,248,${a(0.10)})`;
+}
+const wingStyle = () => $("wingStyle").value, wingK = () => +$("wingAlpha").value;
+function inPoly(x, y, poly) {                      // đa giác lồi, thứ tự bất kỳ
+  let pos = 0, neg = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], cr = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (cr > 0) pos++; else if (cr < 0) neg++;
+  }
+  return pos === 0 || neg === 0;
+}
+function glow(px, py, r, col) {                    // quầng sáng quanh vật đang nằm trong góc mù
+  const g = cx.createRadialGradient(px, py, 2, px, py, r);
+  g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(px, py, r, 0, 7); cx.fill();
 }
 function drawCockpit() {
   const now = performance.now(), dt = (now - lastFrameT) / 1000; lastFrameT = now;
@@ -34,12 +49,23 @@ function drawCockpit() {
   // vùng cảnh báo / điểm mù: 2 cánh theo hình mẫu (TRƯỚC / SAU / ghép)
   const d = c.dirs, W = c.wings;
   ["left", "right"].forEach(side => {
+    const st = wingStyle(), K = wingK() * (st === "both" ? 0.45 : 1);
     W[side].forEach((poly, k) => {
-      cx.fillStyle = zoneColor(d[side].level, pulse);
-      polyPath(cx, poly); cx.fill();
-      if (k === 1) { cx.fillStyle = zoneColor(d[side].level, pulse); polyPath(cx, poly); cx.fill(); }   // lõi SAU đậm hơn
-      cx.strokeStyle = "rgba(148,163,184,.8)"; cx.lineWidth = 1; cx.setLineDash([3, 3]); polyPath(cx, poly); cx.stroke(); cx.setLineDash([]);
+      if (st === "full" || st === "both") {
+        cx.fillStyle = zoneColor(d[side].level, pulse, K);
+        polyPath(cx, poly); cx.fill();
+        if (k === 1) { cx.fillStyle = zoneColor(d[side].level, pulse, K); polyPath(cx, poly); cx.fill(); }   // lõi SAU đậm hơn
+      }
+      cx.strokeStyle = st === "line" ? zoneColor(d[side].level, 1, 3).replace(/[\d.]+\)$/, "0.9)") : "rgba(148,163,184,.8)";
+      cx.lineWidth = st === "line" ? 2 : 1; cx.setLineDash([3, 3]); polyPath(cx, poly); cx.stroke(); cx.setLineDash([]);
     });
+    if (st === "object" || st === "both") {              // vùng cam "chạy theo vật": sáng đúng chỗ vật trong góc mù
+      c.objects.forEach(o => {
+        if (!inPoly(o.x, o.y, W[side][0])) return;
+        const [px, py] = P(o.x, o.y), col = o.level === "NGUY HIEM" ? "rgba(239,68,68," : "rgba(245,158,11,";
+        glow(px, py, 2.6 * PX, col + Math.min(0.9, (o.level === "AN TOAN" ? 0.35 : 0.65) * wingK()) + ")");
+      });
+    }
   });
   cx.fillStyle = zoneColor(d.front.level, pulse);
   polyPath(cx, [[-1.8, 2.4], [1.8, 2.4], [4.2, 29], [-4.2, 29]]); cx.fill();
