@@ -90,13 +90,50 @@ async function runStill() {
   try { camInfo = await sendFrame(still, still.naturalWidth, still.naturalHeight, false); drawOverlay(); renderCamPanel(); await control({}); }
   catch (e) { console.error(e); }
 }
+// ---- chiếu 2 cánh góc mù lên hình camera (mô hình lỗ kim, KHỚP với cách ước lượng khoảng cách trong config.py) ----
+const CAM = {focal: 0.9, height: 1.3, horizon: 0.5, near: 0.6};       // focal/W, độ cao camera (m), vị trí đường chân trời, cắt gần (m)
+function egoToCam(dir, x, y) {                                         // ngược của cam_to_ego (world_base.py)
+  return {front: [x, y], rear: [-x, -y], right: [-y, x], left: [y, -x]}[dir];   // [lat, fwd]
+}
+function clipNear(pts) {                                               // cắt đa giác (lat,fwd) bằng fwd >= near
+  const out = [], n = CAM.near;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], ain = a[1] >= n, bin = b[1] >= n;
+    if (ain) out.push(a);
+    if (ain !== bin) { const t = (n - a[1]) / (b[1] - a[1]); out.push([a[0] + t * (b[0] - a[0]), n]); }
+  }
+  return out;
+}
+function drawWingsOnCam(dir) {
+  const W = S.cockpit.wings, d = S.cockpit.dirs, aspect = ov.width / ov.height, st = wingStyle(), K = wingK();
+  ["left", "right"].forEach(side => {
+    W[side].forEach((poly, k) => {
+      const pts = clipNear(poly.map(([x, y]) => egoToCam(dir, x, y)));
+      if (pts.length < 3) return;
+      const px = pts.map(([lat, fwd]) => [(0.5 + CAM.focal * lat / fwd) * ov.width, (CAM.horizon + CAM.focal * aspect * CAM.height / fwd) * ov.height]);
+      const lvl = d[side].level, col = LV[lvl].c;
+      octx.beginPath(); px.forEach(([X, Y], i) => i ? octx.lineTo(X, Y) : octx.moveTo(X, Y)); octx.closePath();
+      if (st !== "line" && st !== "object") { octx.fillStyle = zoneColor(lvl, 0.5, K * (k === 1 ? 1.3 : 1) * (st === "both" ? 0.5 : 1) * 1.6); octx.fill(); }
+      octx.strokeStyle = col; octx.lineWidth = 2; octx.setLineDash([6, 4]); octx.stroke(); octx.setLineDash([]);
+      const vis = px.some(([X, Y]) => X > 0 && X < ov.width && Y > 0 && Y < ov.height);   // có phần nằm trong ảnh
+      if (k === 0 && vis) {                                            // nhãn ở tâm phần nhìn thấy
+        const mx = px.reduce((s, p) => s + p[0], 0) / px.length, my = px.reduce((s, p) => s + p[1], 0) / px.length;
+        octx.font = "bold 12px Segoe UI"; octx.textAlign = "center"; octx.fillStyle = col;
+        octx.fillText("GÓC MÙ " + DIRS[side], Math.max(50, Math.min(ov.width - 50, mx)), Math.max(14, Math.min(ov.height - 6, my)));
+        octx.textAlign = "start";
+      }
+    });
+  });
+}
 function drawOverlay() {
   octx.clearRect(0, 0, ov.width, ov.height);
   if (!camInfo || !camInfo.detections) return;
+  if (S && S.cockpit) drawWingsOnCam(camInfo.direction || S.cockpit.ego.active_dir);
   camInfo.detections.forEach(d => {
     const [x1, y1, x2, y2] = d.bbox, X = x1 * ov.width, Y = y1 * ov.height, w = (x2 - x1) * ov.width, h = (y2 - y1) * ov.height, col = LV[d.level].c;
     octx.strokeStyle = col; octx.lineWidth = 3; octx.strokeRect(X, Y, w, h);
-    const t = `${d.label} ${(d.conf * 100).toFixed(0)}% • ${d.dist.toFixed(2)}m`;
+    if (d.wing) { octx.strokeStyle = "#fb923c"; octx.lineWidth = 2; octx.setLineDash([5, 3]); octx.strokeRect(X - 4, Y - 4, w + 8, h + 8); octx.setLineDash([]); }
+    const t = `${d.label} ${(d.conf * 100).toFixed(0)}% • ${d.dist.toFixed(2)}m` + (d.wing ? ` • TRONG GÓC MÙ ${DIRS[d.wing]}` : "");
     octx.font = "bold 13px Segoe UI"; const tw = octx.measureText(t).width + 10;
     octx.fillStyle = col; octx.fillRect(X, Math.max(0, Y - 20), tw, 20);
     octx.fillStyle = "#fff"; octx.fillText(t, X + 5, Math.max(14, Y - 6));
@@ -109,7 +146,7 @@ function renderCamPanel() {
     const lv = LV[camInfo.level];
     const head = camInfo.level === "AN TOAN" ? "AN TOÀN" : `NHÁY ĐÈN: ${camInfo.direction_vn}`;
     const top = camInfo.detections.slice().sort((a, b) => b.risk - a.risk)[0];
-    const list = camInfo.detections.map(d => `<div class="row">• <b>${d.label}</b> (${(d.conf * 100).toFixed(0)}%) | ${d.pos} | ~${d.dist.toFixed(2)}m | TTC ${fmtTtc(d.ttc)} | Risk ${(d.risk * 100).toFixed(1)}%</div>`).join("") || `<div class="row dim">${camInfo.early_exit ? "S1: không có chuyển động trong phạm vi → thoát sớm, không chạy YOLO." : "Không phát hiện phương tiện/người."}</div>`;
+    const list = camInfo.detections.map(d => `<div class="row">• <b>${d.label}</b> (${(d.conf * 100).toFixed(0)}%)${d.wing ? ` <b class="lv-warn">[trong góc mù ${DIRS[d.wing]}]</b>` : ""} | ${d.pos} | ~${d.dist.toFixed(2)}m | TTC ${fmtTtc(d.ttc)} | Risk ${(d.risk * 100).toFixed(1)}%</div>`).join("") || `<div class="row dim">${camInfo.early_exit ? "S1: không có chuyển động trong phạm vi → thoát sớm, không chạy YOLO." : "Không phát hiện phương tiện/người."}</div>`;
     el.innerHTML = `<h3 class="${lv.txt}">${head}</h3>
       <div class="row">Xử lý tại: <b>${camInfo.rsu_name || "trên xe (thoát sớm)"}</b> (Hybrid (TTC + MLP))</div>
       <div class="row">TTC: ${top ? fmtTtc(top.ttc) : "∞"} | AI Risk: <b>${top ? (top.risk * 100).toFixed(1) : "0.0"}%</b></div>
