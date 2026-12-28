@@ -34,6 +34,13 @@
         <option value="gear">Theo số xe (D/R)</option>
         <option value="camera">Theo camera</option>
       </select></label>
+    <label>Hiển thị cánh <select id="wingStyle">
+        <option value="full" selected>Tô cả cánh</option>
+        <option value="both">Tô nhạt + sáng theo vật</option>
+        <option value="object">Chỉ sáng theo vật</option>
+        <option value="line">Chỉ viền</option>
+      </select></label>
+    <label>Đậm <input id="wingAlpha" type="range" min="0.2" max="2" step="0.1" value="1" style="width:70px"></label>
     <label>Cloud <select id="cloud"><option value="1" selected>Bật</option><option value="0">Tắt</option></select></label>
     <label>Xe <input id="nveh" type="number" value="25" min="2" max="80"></label>
     <label>km/h <input id="speed" type="number" value="50" min="0" max="120" step="5"></label>
