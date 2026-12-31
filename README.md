@@ -1,4 +1,4 @@
-# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN), logic 100% Python
+# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN)
 
 ## Chạy giao diện Cockpit (khuyên dùng)
 ```powershell
