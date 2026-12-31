@@ -32,6 +32,7 @@ class Session:
         self.model_path = config.MODEL_PATH
         self.wing_mode = "merged"
         self.frame_ctr, self.last_had_obj, self.last_ts = {}, {}, {}
+        self.traffic = settings.traffic(settings.load()[0])
         self.reset(ResetReq(**settings.defaults(settings.load()[0])))
 
     # ------------------------------------------------------------------
@@ -54,6 +55,7 @@ class Session:
             p = EnvParams(n_vehicles=max(2, min(80, req.n_vehicles)), speed_kmh=max(0.0, min(120.0, req.speed_kmh)),
                           rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)), cloud_enabled=req.cloud, **extra)
             self.env = RSUEnv(p, seed=1 + self.episode, policy=policy)
+            self.env.set_traffic(**self.traffic)             # giữ cài đặt giao thông qua các lần Reset
             self.world = CockpitWorld(self.env, self.risk, follow=req.follow, seed=7 + self.episode,
                                      scenario=req.scenario, wing_mode=self.wing_mode)
             self.algo, self.note = algo, note
@@ -79,6 +81,10 @@ class Session:
                 self.wing_mode = self.world.wing_mode
             if c.follow is not None:
                 self.world.set_follow(c.follow)
+            changed = {k: getattr(c, k) for k in self.traffic if getattr(c, k) is not None}
+            if changed:
+                self.env.set_traffic(**changed)
+                self.traffic.update(changed)
 
     def snapshot(self):
         with self.lock:
@@ -93,7 +99,8 @@ class Session:
                            "rsu_spacing": env.p.rsu_spacing, "deadline": env.p.deadline},
                 "dqn_available": self.dqn_policy is not None,
                 "cockpit": w.snapshot(), "kpis": env.kpis(), "rsus": env.rsu_state(), "cloud": env.cloud_state(), "road_len": env.L,
-                "vehicles": [{"id": v.id, "x": v.x, "nearest": v.nearest} for v in env.vehicles],
+                "vehicles": [{"id": v.id, "x": v.x, "nearest": v.nearest, "stopped": v.stopped} for v in env.vehicles],
+                "others": [{"kind": o["kind"], "x": o["x"]} for o in env.others], "traffic": dict(self.traffic),
                 "links": links, "history": hist, "model": Path(self.model_path).name,
             }
 

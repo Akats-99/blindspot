@@ -18,6 +18,10 @@ class ControlReq(BaseModel):
     follow: int | None = None
     gear: str | None = None
     wing_mode: str | None = None
+    stopped_pct: float | None = None
+    n_moto: int | None = None
+    n_bike: int | None = None
+    n_ped: int | None = None
 
 
 class StepReq(BaseModel):

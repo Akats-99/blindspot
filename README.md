@@ -1,4 +1,4 @@
-# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN)
+# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN), logic 100% Python
 
 ## Chạy giao diện Cockpit (khuyên dùng)
 ```powershell
@@ -51,6 +51,11 @@ khi TẮT Cloud cùng điều kiện: ECT 49%, DQN 34% (DQN huấn luyện chủ
 thời gian xử lý từng service, và hình dạng hai cánh điểm mù. **Sửa file rồi bấm Reset trên giao diện** là có hiệu lực, không cần khởi động lại server.
 Tham số sai tên hoặc sai kiểu sẽ bị bỏ qua và hiện cảnh báo ở thanh thông báo; file hỏng thì dùng mặc định. Mục `mo_phong` là giá trị mặc định của các ô Xe, km/h, RSU, Cloud khi mở trang.
 Lưu ý: DQN đã huấn luyện với tham số mặc định; đổi mạnh tham số (ví dụ WAN rất lớn) thì nên chạy lại `train_dqn.py`.
+
+## Cài đặt giao thông trên tab Bản đồ (mới)
+Chỉnh % ô tô đứng yên, số xe máy, xe đạp, người đi bộ ngay trên tab **Bản đồ Edge–Cloud** (hoặc mặc định trong mục `mo_phong` của `inputs/params.yaml`).
+Ô tô đứng yên vẫn kết nối máy trạm; xe máy, xe đạp, người đi bộ không kết nối (chỉ mô phỏng và hiển thị, không tạo tải).
+Bảng RSU có thêm thời gian trả về (giây): trung bình, lần cuối, chậm nhất (100 khung gần nhất của mỗi nút, gồm cả Cloud).
 
 ## Huấn luyện lại
 ```powershell
