@@ -85,3 +85,6 @@ canvas#cockpit{display:block;width:100%;border-radius:10px;background:#0a1020;bo
 .kpi b{font-size:24px}
 .kpi b.cloud{color:#c084fc}
 .kpi b.good{color:var(--green)}.kpi b.bad{color:var(--red)}.kpi b.blue{color:var(--blue)}
+
+.mapset{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px;font-size:13px}
+.mapset input{width:62px;margin-left:4px;background:#0a1020;color:#e5ecf8;border:1px solid #1f2d4a;border-radius:8px;padding:4px 8px}

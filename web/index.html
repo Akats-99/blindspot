@@ -136,7 +136,15 @@
 
     <!-- Tab bản đồ -->
     <div id="tab-map" class="tabview" hidden>
-      <canvas id="mapCanvas" width="1000" height="330"></canvas>
+      <div class="mapset">
+        <b>Cài đặt giao thông:</b>
+        <label>Ô tô đứng yên (%) <input id="tStopped" type="number" min="0" max="100" step="5"></label>
+        <label>Xe máy <input id="tMoto" type="number" min="0" max="60"></label>
+        <label>Xe đạp <input id="tBike" type="number" min="0" max="60"></label>
+        <label>Người đi bộ <input id="tPed" type="number" min="0" max="60"></label>
+        <span class="dim">Xe máy, xe đạp, người đi bộ không kết nối máy trạm. Đổi là áp dụng ngay.</span>
+      </div>
+      <canvas id="mapCanvas" width="1000" height="360"></canvas>
       <div id="rsuTable" class="rsutable"></div>
     </div>
 

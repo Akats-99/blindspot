@@ -23,7 +23,7 @@ function drawMap() {
     const bars = Math.min(10, r.busy + r.queue);
     for (let i = 0; i < bars; i++) { g.fillStyle = i < r.busy ? "#38bdf8" : "#f59e0b"; g.fillRect(x - 25 + i * 5, roadY - 130 - 0, 4, 12); }
     g.fillStyle = "#8da0c0"; g.font = "11px Segoe UI";
-    g.fillText(r.cache.map(c => c === "yolo" ? "YOLO" : "RADAR").join("+") || "—", x, roadY + 44);
+    g.fillText(r.cache.map(c => c === "yolo" ? "YOLO" : "RADAR").join("+") || "—", x, roadY + 66);
   });
   // liên kết xe -> RSU đang xử lý
   const veh = Object.fromEntries(S.vehicles.map(v => [v.id, v]));
@@ -45,11 +45,30 @@ function drawMap() {
   drawCloud(g, cl, cloudX, cloudY, sx);
   S.vehicles.forEach(v => {
     const me = v.id === S.cockpit.ego.follow, x = sx(v.x), y = roadY + (v.id % 2 ? 10 : -10);
-    g.fillStyle = me ? "#38bdf8" : "#94a3b8"; g.fillRect(x - (me ? 7 : 5), y - 4, me ? 14 : 10, 8);
+    g.fillStyle = me ? "#38bdf8" : (v.stopped ? "#f87171" : "#94a3b8"); g.fillRect(x - (me ? 7 : 5), y - 4, me ? 14 : 10, 8);
+    if (v.stopped) { g.fillStyle = "#fff"; g.font = "bold 8px Segoe UI"; g.textAlign = "center"; g.fillText("P", x, y + 3); }
     if (me) { g.fillStyle = "#38bdf8"; g.font = "bold 11px Segoe UI"; g.textAlign = "center"; g.fillText("#" + v.id, x, y + 20); }
   });
+  drawOthers(g, sx, roadY);
   g.fillStyle = "#8da0c0"; g.font = "12px Segoe UI"; g.textAlign = "left";
-  g.fillText(`Đường vòng dài ${Math.round(L)} m • ${S.rsus.length} RSU cách nhau ${spacing} m • xanh dương = đang chạy, cam = đang chờ • tím = Cloud (+n = lõi được cấp thêm) • chữ dưới RSU = service đang cache`, 20, H - 10);
+  g.fillText("Ô tô: xám = đang chạy, đỏ P = đứng yên • chấm vàng = xe máy • vòng đôi xanh lá = xe đạp • hình người hồng = đi bộ (3 loại này không nối RSU)", 20, H - 28);
+  g.fillText(`Đường vòng dài ${Math.round(L)} m • ${S.rsus.length} RSU cách nhau ${spacing} m • xanh dương = đang chạy, cam = đang chờ • tím = Cloud (+n = lõi được cấp thêm)`, 20, H - 10);
+}
+function drawOthers(g, sx, roadY) {             // không có đường nối tới RSU
+  g.fillStyle = "#111827"; g.fillRect(20, roadY + 28, $("mapCanvas").width - 40, 18);   // vỉa hè
+  (S.others || []).forEach((o, i) => {
+    const x = sx(o.x);
+    if (o.kind === "moto") { g.fillStyle = "#fbbf24"; g.beginPath(); g.ellipse(x, roadY + 20, 5, 3, 0, 0, 7); g.fill(); }
+    else if (o.kind === "bike") {
+      g.strokeStyle = "#4ade80"; g.lineWidth = 1.5;
+      [-4, 4].forEach(dx => { g.beginPath(); g.arc(x + dx, roadY - 20, 3, 0, 7); g.stroke(); });
+      g.beginPath(); g.moveTo(x - 4, roadY - 20); g.lineTo(x, roadY - 24); g.lineTo(x + 4, roadY - 20); g.stroke(); g.lineWidth = 1;
+    } else {
+      g.strokeStyle = g.fillStyle = "#f472b6"; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(x, roadY + 32, 2.5, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(x, roadY + 34); g.lineTo(x, roadY + 40); g.lineTo(x - 3, roadY + 45); g.moveTo(x, roadY + 40); g.lineTo(x + 3, roadY + 45); g.stroke(); g.lineWidth = 1;
+    }
+  });
 }
 function drawCloud(g, cl, cx0, cy, sx) {
   if (!cl.enabled) {
@@ -73,11 +92,23 @@ function drawCloud(g, cl, cx0, cy, sx) {
   g.fillStyle = "#8da0c0"; g.font = "11px Segoe UI";
   g.fillText(`${cl.busy + cl.queue}/${cl.cores} lõi • kho cấp phát ${cl.pool}/${cl.pool_total} • WAN ${cl.wan_ms} ms`, cx0, cy + 30);
 }
+const sec = v => v == null ? "—" : v.toFixed(3) + " s";
 function drawRsuTable() {
+  syncTraffic();
+  const cl = S.cloud || {enabled: false};
+  const cloudRow = cl.enabled ? `<tr><td>Cloud</td><td>${cl.queue}</td><td>${cl.busy}/${cl.cores}</td><td>${cl.cache.join(", ")}</td><td>${cl.served}</td><td>0</td><td>×${cl.speed}</td>
+    <td>${sec(cl.resp_avg)}</td><td>${sec(cl.resp_last)}</td><td>${sec(cl.resp_max)}</td></tr>` : "";
   const rows = S.rsus.map(r => `<tr><td>${r.name}</td><td>${r.queue}</td><td>${r.busy}/${r.cores}${r.extra ? ` <span class="dim">(+${r.extra} Cloud)</span>` : ""}</td>
-    <td>${r.cache.join(", ") || "—"}</td><td>${r.served}</td><td>${r.misses}</td><td>×${r.speed}</td></tr>`).join("");
-  $("rsuTable").innerHTML = `<table><tr><th>RSU</th><th>Hàng đợi</th><th>Đang chạy</th><th>Cache</th><th>Đã phục vụ</th><th>Miss cache</th><th>Tốc độ</th></tr>${rows}</table>`;
+    <td>${r.cache.join(", ") || "—"}</td><td>${r.served}</td><td>${r.misses}</td><td>×${r.speed}</td><td>${sec(r.resp_avg)}</td><td>${sec(r.resp_last)}</td><td>${sec(r.resp_max)}</td></tr>`).join("");
+  $("rsuTable").innerHTML = `<table><tr><th>RSU</th><th>Hàng đợi</th><th>Đang chạy</th><th>Cache</th><th>Đã phục vụ</th><th>Miss cache</th><th>Tốc độ</th><th>Trả về TB</th><th>Lần cuối</th><th>Chậm nhất</th></tr>${rows}${cloudRow}</table>`;
 }
+const TRAFFIC = {tStopped: "stopped_pct", tMoto: "n_moto", tBike: "n_bike", tPed: "n_ped"};
+function syncTraffic() {                                   // đổ giá trị từ server vào ô, trừ ô đang gõ
+  Object.entries(TRAFFIC).forEach(([id, k]) => { if (document.activeElement !== $(id) && S.traffic) $(id).value = S.traffic[k]; });
+}
+Object.entries(TRAFFIC).forEach(([id, k]) => {
+  $(id).onchange = () => { const v = $(id).value; $(id).blur(); if (v !== "") control({[k]: +v}); };
+});
 
 /* ---------------------------------------------------------------- DAG & độ trễ */
 function node(g, x, y, w, h, title, lines, color, dim) {
