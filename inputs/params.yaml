@@ -13,6 +13,10 @@ mo_phong:
   speed_kmh: 50         # tốc độ cơ sở của dòng xe (km/h)
   rsu_spacing: 300      # khoảng cách giữa 2 RSU (m, 150..600)
   cloud: true           # bật Cloud
+  stopped_pct: 20       # % ô tô đứng yên một chỗ (xe #0 luôn chạy)
+  n_moto: 8             # số xe máy (không kết nối RSU)
+  n_bike: 4             # số xe đạp (không kết nối RSU)
+  n_ped: 6              # số người đi bộ (không kết nối RSU)
 
 # ---- Trạm RSU (máy trạm bên đường) ----
 rsu:
