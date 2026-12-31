@@ -81,6 +81,7 @@ class RSU:
         self.cache = OrderedDict((s, True) for s in cache)
         self.served = 0
         self.misses = 0
+        self.resp = deque(maxlen=100)                    # thời gian trả về (E2E, s) của các khung do nút này kết luận
         self.extra = 0                                   # số lõi Cloud đang cấp thêm
         self.demand = {s: 0.0 for s in SERVICES}         # nhu cầu service gần đây (Cloud dùng để đẩy model)
 
@@ -170,6 +171,8 @@ class Vehicle:
         self.pending_ho = False
         self.next_req = phase
         self.last_rsu = -1
+        self.base_speed = speed
+        self.stopped = False
 
 
 # ------------------------------ Chính sách heuristic ------------------------------
@@ -252,6 +255,11 @@ class RSUEnv:
             v = Vehicle(vid, x, sp, self.rng.random() * 0.5)
             v.nearest = self._nearest(x)
             self.vehicles.append(v)
+        # giao thông bổ sung (chỉ để mô phỏng/hiển thị). Dùng rng riêng để không làm lệch kết quả khi = 0.
+        self._traffic_rng = random.Random(seed + 991)
+        self._stop_rank = {v.id: self._traffic_rng.random() for v in self.vehicles}
+        self.stopped_pct = 0.0
+        self.others = []                         # xe máy / xe đạp / người đi bộ: KHÔNG kết nối RSU
         self.now = 0.0
         self.handovers = 0
         self.frames = 0
@@ -313,9 +321,36 @@ class RSUEnv:
         return f, mask
 
     # ------------------------------------------------------------------
+    OTHER_KINDS = {"moto": 35.0, "bike": 15.0, "ped": 4.5}      # tốc độ trung bình (km/h)
+
+    def set_traffic(self, stopped_pct=None, n_moto=None, n_bike=None, n_ped=None):
+        """Đổi ngay (không cần reset): tỉ lệ ô tô đứng yên và số xe máy / xe đạp / người đi bộ."""
+        if stopped_pct is not None:
+            self.stopped_pct = max(0.0, min(100.0, float(stopped_pct)))
+            cars = sorted((v for v in self.vehicles if v.id != 0), key=lambda v: self._stop_rank[v.id])
+            n_stop = round(len(cars) * self.stopped_pct / 100.0)      # xe #0 (đang theo dõi) luôn chạy
+            for i, v in enumerate(cars):
+                v.stopped = i < n_stop
+                v.speed = 0.0 if v.stopped else v.base_speed
+        rng = self._traffic_rng
+        for kind, n in (("moto", n_moto), ("bike", n_bike), ("ped", n_ped)):
+            if n is None:
+                continue
+            n = max(0, min(60, int(n)))
+            have = [o for o in self.others if o["kind"] == kind]
+            for o in have[n:]:
+                self.others.remove(o)
+            for _ in range(n - len(have)):
+                v = self.OTHER_KINDS[kind] / 3.6 * rng.uniform(0.8, 1.2)
+                if kind == "ped" and rng.random() < 0.5:
+                    v = -v                                             # người đi bộ đi cả hai chiều
+                self.others.append({"kind": kind, "x": rng.uniform(0, self.L), "speed": v})
+
     def step(self):
         p = self.p
         self.now += p.dt
+        for o in self.others:
+            o["x"] = (o["x"] + o["speed"] * p.dt) % self.L
         for v in self.vehicles:
             v.x = (v.x + v.speed * p.dt) % self.L
             nn_ = self._nearest(v.x)
@@ -451,6 +486,7 @@ class RSUEnv:
                       "exec_ms": ex4 * 1000, "finish": fin4},
                "down_ms": down * 1000, "fusion_ms": p.fusion_ms, "rsu": r2["rsu"], "cloud": r2["cloud"],
                "handover": r2["handover"]}
+        rsu2.resp.append(e2e)
         self._record(res)
         return res
 
@@ -476,15 +512,21 @@ class RSUEnv:
     def rsu_state(self):
         return [{"idx": r.idx, "name": r.name, "x": r.x, "queue": r.queue_len(self.now),
                  "busy": r.busy(self.now), "cores": len(r.core_free), "extra": r.extra, "cache": list(r.cache),
-                 "speed": round(r.speed, 2), "served": r.served, "misses": r.misses}
+                 "speed": round(r.speed, 2), "served": r.served, "misses": r.misses, **self._resp_stats(r)}
                 for r in self.rsus]
+
+    @staticmethod
+    def _resp_stats(node):
+        d = node.resp
+        return {"resp_avg": float(np.mean(d)) if d else None, "resp_last": d[-1] if d else None,
+                "resp_max": max(d) if d else None}
 
     def cloud_state(self):
         c = self.cloud
         if c is None:
             return {"enabled": False}
         now = self.now
-        return {"enabled": True, "cores": len(c.core_free), "busy": c.busy(now), "queue": c.queue_len(now),
+        return {"enabled": True, "cache": list(SERVICES), **self._resp_stats(c), "cores": len(c.core_free), "busy": c.busy(now), "queue": c.queue_len(now),
                 "pool": c.pool, "pool_total": self.p.cloud_pool, "grants": c.grants, "pushes": c.pushes,
                 "served": c.served, "wan_ms": self.p.wan_ms, "speed": self.p.cloud_speed,
                 "events": [{"t": t, "kind": k, "rsu": i} for (t, k, i) in self.events if now - t < 1.5]}

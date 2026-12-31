@@ -63,3 +63,10 @@ def defaults(cfg):
     m = cfg.get("mo_phong") or {}
     return {"n_vehicles": int(m.get("n_vehicles", 25)), "speed_kmh": float(m.get("speed_kmh", 50.0)),
             "rsu_spacing": float(m.get("rsu_spacing", 300.0)), "cloud": bool(m.get("cloud", True))}
+
+
+def traffic(cfg):
+    """Mặc định cho ô tô đứng yên và các phương tiện không kết nối (bảng cài đặt ở tab Bản đồ)."""
+    m = cfg.get("mo_phong") or {}
+    return {"stopped_pct": float(m.get("stopped_pct", 20)), "n_moto": int(m.get("n_moto", 8)),
+            "n_bike": int(m.get("n_bike", 4)), "n_ped": int(m.get("n_ped", 6))}
