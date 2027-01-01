@@ -271,6 +271,7 @@ class RSUEnv:
         self.dropped = 0
         self.cloud = Cloud(self.p) if self.p.cloud_enabled else None
         self.cloud_tasks = 0
+        self.on_record = None                    # hàm ghi log, được gọi cho từng khung hình
         self.next_orch = 0.0
         self.events = deque(maxlen=60)           # (t, "grant"|"revoke"|"push", rsu_idx) để vẽ bản đồ
 
@@ -494,6 +495,8 @@ class RSUEnv:
         ok = res["e2e"] <= self.p.deadline
         self.recent.append((res["e2e"], ok, res["early"]))
         self.history.append((self.now, res["e2e"], res["vid"], res["dir"], res["early"]))
+        if self.on_record is not None:
+            self.on_record(res)
 
     # ------------------------------------------------------------------
     def kpis(self):
