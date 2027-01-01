@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from blindspot import config, settings, zones
+from blindspot.runlog import RunLogger
 from blindspot.detector import YoloDetector
 from blindspot.dqn import DQNPolicy
 from blindspot.motion import MotionDetector
@@ -56,6 +57,13 @@ class Session:
                           rsu_spacing=max(150.0, min(600.0, req.rsu_spacing)), cloud_enabled=req.cloud, **extra)
             self.env = RSUEnv(p, seed=1 + self.episode, policy=policy)
             self.env.set_traffic(**self.traffic)             # giữ cài đặt giao thông qua các lần Reset
+            if getattr(self, "logger", None):
+                self.logger.close()                          # chốt kết quả lần chạy trước
+            self.logger = RunLogger(
+                self.env, cfg.get("ten_bai_toan", "Canh_bao_diem_mu"),
+                f"thuat_toan={algo}; tinh_huong={req.scenario}; so_o_to={p.n_vehicles}; toc_do_kmh={p.speed_kmh}; "
+                f"rsu_spacing_m={p.rsu_spacing}; cloud={p.cloud_enabled}; giao_thong={self.traffic}")
+            self.env.on_record = self.logger.add
             self.world = CockpitWorld(self.env, self.risk, follow=req.follow, seed=7 + self.episode,
                                      scenario=req.scenario, wing_mode=self.wing_mode)
             self.algo, self.note = algo, note

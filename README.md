@@ -1,4 +1,4 @@
-# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN)
+# Blind-Spot Cockpit — cảnh báo va chạm điểm mù (YOLO + radar + RSU + DQN), logic 100% Python
 
 ## Chạy giao diện Cockpit (khuyên dùng)
 ```powershell
@@ -56,6 +56,15 @@ Lưu ý: DQN đã huấn luyện với tham số mặc định; đổi mạnh th
 Chỉnh % ô tô đứng yên, số xe máy, xe đạp, người đi bộ ngay trên tab **Bản đồ Edge–Cloud** (hoặc mặc định trong mục `mo_phong` của `inputs/params.yaml`).
 Ô tô đứng yên vẫn kết nối máy trạm; xe máy, xe đạp, người đi bộ không kết nối (chỉ mô phỏng và hiển thị, không tạo tải).
 Bảng RSU có thêm thời gian trả về (giây): trung bình, lần cuối, chậm nhất (100 khung gần nhất của mỗi nút, gồm cả Cloud).
+
+## Thư mục results/ (kết quả mỗi lần chạy trên giao diện)
+Mỗi lần chạy (tính từ lúc mở server hoặc bấm Reset) tạo một thư mục `results/<ten_bai_toan>_<ngày-tháng-năm>` (chạy nhiều lần trong ngày thì thêm `_2`, `_3`...).
+- `values.csv`: mỗi dòng là 1 giây mô phỏng (độ trễ, % đạt hạn, % thoát sớm, % lên Cloud, hàng đợi...).
+- `latency_shares.csv`: tỉ lệ (%) và ms của 4 phần độ trễ: mạng, chờ, nạp model, xử lý (khung gửi lên RSU/Cloud).
+- `values.png`, `latency_shares.png`: biểu đồ. `thong_tin.txt`: cấu hình lúc bắt đầu chạy.
+
+Mỗi CSV tối đa 1000 dòng (đầy thì bỏ dòng cũ nhất). Tên bài toán đổi ở `ten_bai_toan` trong `inputs/params.yaml`.
+Cài đặt đổi giữa chừng (tỉ lệ xe đứng yên...) không ghi lại trong `thong_tin.txt`.
 
 ## Huấn luyện lại
 ```powershell
