@@ -23,6 +23,7 @@ dataset/
 
 # Kết quả sinh ra khi chạy
 outputs/
+results/
 server.log
 *.log
 
